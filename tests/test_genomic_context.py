@@ -180,6 +180,11 @@ class GenomicContextTest(unittest.TestCase):
             self.assertEqual(original, {key: labelled[key] for key in original})
             self.assertIn(("bcftools", "main", "context=segdups", "precision"), labelled)
             self.assertIn(("bcftools", "main", "context=satellites", "precision"), labelled)
+            self.assertFalse(any(
+                metric.startswith(("native_context_", "lifted_context_"))
+                for _, _, _, metric in labelled
+            ))
+            self.assertTrue(any(row["matched_count"] != cn.NA for row in report_rows))
             with gzip.open(baseline_links, "rt") as handle:
                 original_rows = list(csv.DictReader(handle, delimiter="\t"))
             with gzip.open(links, "rt") as handle:

@@ -906,24 +906,6 @@ def context_summary(counts, priorities, genome_fractions=None):
     return summaries
 
 
-# Append integer context counts to metrics.tsv; cohort aggregation can sum
-# them without accidentally adding fractions or enrichment ratios together.
-def context_metric_rows(summaries):
-    result = []
-    for summary in summaries:
-        side = summary["side"]
-        unit = "calls" if side == "native" else "placements"
-        for status in ("matched", "unmatched"):
-            count = summary[f"{status}_count"]
-            if count != NA:
-                result.append((
-                    summary["tool"], summary["set"],
-                    f"context={summary['context']}",
-                    f"{side}_context_{status}_{unit}", count
-                ))
-    return result
-
-
 # Write the separate context report, including sample identity and count units.
 def write_context_report(path, sample, summaries):
     fields = [
@@ -1136,7 +1118,7 @@ def main():
 
     with open(a.metrics, 'w') as fh:
         fh.write('sample_id\ttool\tset\tstratum\tmetric\tvalue\n')
-        for rec in yield_metrics(b, refchanged) + comparison_metrics(rows) + context_metric_rows(summaries):
+        for rec in yield_metrics(b, refchanged) + comparison_metrics(rows):
             fh.write('\t'.join(map(str, (a.sample, *rec))) + '\n')
 
     # Shares are fractions, e.g. 0.20 = 20%; undefined ratios are '.'.
