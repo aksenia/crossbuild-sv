@@ -108,6 +108,19 @@ awk -F '\t' 'NR > 1 { print $1 "\t" $2 }' "$FLAGS_FILE" \
     | LC_ALL=C sort -k1,1n -k2,2 -u \
     > "$FLAG_ORDER"
 
+report_bed_stats() {
+    local phase="$1"
+    local flag="$2"
+    local path="$3"
+
+    awk -v phase="$phase" -v flag="$flag" '
+        { intervals++; bases += $3 - $2 }
+        END {
+            printf "%s %s: %d intervals, %.0f bp\n", \
+                phase, flag, intervals, bases
+        }
+    ' "$path"
+}
 
 # combine downloaded files into one BED file per flag
 while IFS=$'\t' read -r priority flag; do
@@ -140,6 +153,8 @@ CONTEXT_BED="${OUT_DIR}/context.unsorted.bed"
 
 while IFS=$'\t' read -r priority flag; do
     printf 'Applying priority %s: %s\n' "$priority" "$flag"
+    report_bed_stats "Before priority subtraction" "$flag" \
+        "${FLAGS_DIR}/${flag}.bed"
 
     {
         if [[ -s "$CLAIMED_BED" ]]; then
@@ -150,8 +165,18 @@ while IFS=$'\t' read -r priority flag; do
             cat "${FLAGS_DIR}/${flag}.bed"
         fi
     } \
-        | awk -v label="$flag" 'BEGIN { OFS="\t" }
-            { print $1, $2, $3, label }' \
+        | awk -v label="$flag" '
+            BEGIN { OFS = "\t" }
+            {
+                print $1, $2, $3, label
+                intervals++
+                bases += $3 - $2
+            }
+            END {
+                printf "After priority subtraction %s: %d intervals, %.0f bp\n", \
+                    label, intervals, bases > "/dev/stderr"
+            }
+        ' \
         >> "$CONTEXT_BED"
 
     cat "$CLAIMED_BED" "${FLAGS_DIR}/${flag}.bed" \
@@ -196,6 +221,36 @@ gzip -cd -- "$CONTEXT_GZ" \
     '
 
 printf 'Overlap check passed\n'
+
+printf 'Checking every expected context label is present\n'
+gzip -cd -- "$CONTEXT_GZ" \
+    | awk -F '\t' -v flag_order="$FLAG_ORDER" '
+        BEGIN {
+            while ((getline line < flag_order) > 0) {
+                split(line, fields, "\t")
+                expected[fields[2]] = 1
+            }
+            close(flag_order)
+        }
+        {
+            if (!($4 in expected)) {
+                print "Error: unexpected context label: " $4 > "/dev/stderr"
+                failed = 1
+            }
+            present[$4] = 1
+        }
+        END {
+            for (label in expected) {
+                if (!(label in present)) {
+                    print "Error: expected context label is absent: " label > "/dev/stderr"
+                    failed = 1
+                }
+            }
+            if (failed) {
+                exit 1
+            }
+        }
+    '
 
 # calculation of total reference length
 PRIMARY_FAI="${OUT_DIR}/primary-contigs.tsv"
@@ -283,4 +338,3 @@ if [[ "$UNION_BP" -ne "$LABELLED_BP" ]]; then
 fi
 
 printf 'Coverage check passed: %s labelled bases\n' "$LABELLED_BP"
-
