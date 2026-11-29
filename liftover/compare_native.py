@@ -955,6 +955,8 @@ def strata(row):
     yield 'region=any' if row['in_region'] else 'region=none'
     if row['lift_strand'] in ('+', '-'):
         yield f"strand={row['lift_strand']}"
+    if row['context'] != NA:
+        yield f"context={row['context']}"
 
 
 def offset_metrics(rs, matched):

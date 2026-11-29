@@ -114,6 +114,19 @@ class GenomicContextTest(unittest.TestCase):
         builder.lifted_context[("b", "S", "chr1", 150, 150)] = "segdups"
         self.assertEqual(builder.placement_context("union", "S", "chr1", 150, 150), cn.NA)
 
+    def test_strata_include_assessed_context_only(self):
+        row = {
+            "svtype": "DEL",
+            "size_bin": "50-100",
+            "precision": "precise",
+            "in_region": 0,
+            "context": "satellites",
+        }
+        self.assertIn("context=satellites", cn.strata(row))
+
+        row["context"] = cn.NA
+        self.assertFalse(any(stratum.startswith("context=") for stratum in cn.strata(row)))
+
     def test_report_cli_and_existing_metrics(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -165,6 +178,8 @@ class GenomicContextTest(unittest.TestCase):
             original = metric_values(baseline_metrics)
             labelled = metric_values(metrics)
             self.assertEqual(original, {key: labelled[key] for key in original})
+            self.assertIn(("bcftools", "main", "context=segdups", "precision"), labelled)
+            self.assertIn(("bcftools", "main", "context=satellites", "precision"), labelled)
             with gzip.open(baseline_links, "rt") as handle:
                 original_rows = list(csv.DictReader(handle, delimiter="\t"))
             with gzip.open(links, "rt") as handle:
