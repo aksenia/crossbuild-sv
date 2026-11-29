@@ -48,6 +48,14 @@ class GenomicContextTest(unittest.TestCase):
                                          self.priorities), cn.NA)
         self.assertEqual(cn.call_context(self.record(150, CIPOS="bad"), self.regions,
                                          self.priorities), cn.NA)
+        self.assertEqual(
+            cn.call_context(
+                self.record(150, "DEL", END="250", CIEND="19907852,1"),
+                self.regions,
+                self.priorities,
+            ),
+            cn.NA,
+        )
         outside = {**self.record(150), "chrom": "chrM"}
         self.assertEqual(cn.call_context(outside, self.regions, self.priorities), cn.NA)
 
