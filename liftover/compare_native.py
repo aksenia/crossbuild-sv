@@ -18,6 +18,7 @@ sample_id so a cohort is just their concatenation:
 """
 import argparse
 import bisect
+import csv
 import gzip
 import re
 import statistics
@@ -47,6 +48,7 @@ COLUMNS = [
     *(f'src_{f}' for f in SRC_FLAGS),
     'lift_chrom', 'lift_pos', 'lift_end', 'lift_svlen', 'tools_same_placement',
     'n_tools_lifted', 'n_placements', 'tools_rejected', *(f'lift_{f}' for f in HG38_FLAGS),
+    'HG38_REF',
     'exact', 'd_pos', 'd_end', 'd_svlen', 'recip_overlap', 'within_ci',
     'chrom_match', 'svtype_match', 'gt_match', 'closest_tool',
     'diff_reason', 'nearest_dist', 'nearest_size_ratio',
@@ -269,8 +271,9 @@ def recip_overlap(svtype, a_pos, a_end, b_pos, b_end):
 
 
 class Builder:
-    def __init__(self, a, tools):
+    def __init__(self, a, tools, hg38_ref):
         self.sample, self.tools = a.sample, tools
+        self.hg38_ref = hg38_ref
         self.src = {r['id']: r for r in records(a.source)}
         self.nat = {r['id']: r for r in records(a.native)}
         self.placements, self.svlens = load_placements(kv_args(a.tool_vcf))
@@ -319,6 +322,7 @@ class Builder:
 
         if lifted:
             sid, chrom, pos = lifted
+            row['HG38_REF'] = self.hg38_ref.get(sid, NA)
             src = self.src.get(sid)
             if src:
                 sf = flags(src, SRC_FLAGS)
@@ -576,6 +580,31 @@ def yield_metrics(b, refchanged):
     return out
 
 
+def read_hg38_ref(path, refchanged):
+    expected_fields = ['source_id', 'tools', 'HG38_REF']
+    classifications = {}
+    with open(path, newline='') as handle:
+        reader = csv.DictReader(handle, delimiter='\t')
+        if reader.fieldnames != expected_fields:
+            raise ValueError(
+                f"Expected columns {expected_fields} in {path}; got {reader.fieldnames}"
+            )
+        for line, row in enumerate(reader, 2):
+            source_id, state = row['source_id'], row['HG38_REF']
+            if not source_id or source_id not in refchanged:
+                raise ValueError(f"Unexpected or empty source_id at {path}:{line}")
+            if source_id in classifications:
+                raise ValueError(f"Duplicate source_id {source_id} in {path}:{line}")
+            if not state:
+                raise ValueError(f"Missing HG38_REF state at {path}:{line}")
+            classifications[source_id] = state
+
+    missing = set(refchanged) - classifications.keys()
+    if missing:
+        raise ValueError(f"Missing HG38_REF classifications in {path}: {sorted(missing)}")
+    return classifications
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     p.add_argument('--sample', required=True)
@@ -587,6 +616,7 @@ def main():
     p.add_argument('--qc-rejected', nargs='+', required=True, metavar='TOOL=VCF')
     p.add_argument('--lifted-annotated', nargs='+', required=True, help='annotated merged hg38 VCFs')
     p.add_argument('--refchanged-ids', required=True)
+    p.add_argument('--hg38-ref', required=True, help='HG38_REF classifications for REF-changed IDs')
     p.add_argument('--svdb', nargs='+', required=True, metavar='TOOL:SET=VCF')
     p.add_argument('--raw-source', required=True, help='unfiltered hg19 input VCF (diff_reason)')
     p.add_argument('--raw-native', required=True, help='unfiltered native hg38 VCF (diff_reason)')
@@ -595,13 +625,14 @@ def main():
     p.add_argument('--metrics', required=True)
     a = p.parse_args()
 
-    b = Builder(a, a.tools.split(','))
     refchanged = defaultdict(set)
     with open(a.refchanged_ids) as fh:
         for line in fh:
             sid, tool = line.split()
             refchanged[sid].add(tool)
 
+    hg38_ref = read_hg38_ref(a.hg38_ref, refchanged)
+    b = Builder(a, a.tools.split(','), hg38_ref)
     rows = []
     for key, path in kv_args(a.svdb).items():
         tool, set_ = key.split(':')

@@ -36,6 +36,10 @@ def run_compare(out_dir, sample='S'):
     f = lambda name: os.path.join(DATA, name)
     chain = os.path.join(out_dir, 'fixture.chain')
     write_chain(chain)
+    hg38_ref = os.path.join(out_dir, 'HG38_REF.tsv')
+    with open(hg38_ref, 'w') as fh:
+        fh.write('source_id\ttools\tHG38_REF\n')
+        fh.write('14_22629738_INS_22629738\tbcftools\tswap\n')
     links, metrics = os.path.join(out_dir, 'links.tsv.gz'), os.path.join(out_dir, 'metrics.tsv')
     subprocess.run([
         sys.executable, os.path.join(ROOT, 'liftover', 'compare_native.py'),
@@ -46,6 +50,7 @@ def run_compare(out_dir, sample='S'):
         '--qc-rejected', *(f'{t}={f(t + ".qc_rejected.vcf")}' for t in TOOLS),
         '--lifted-annotated', f('lifted.merged.vcf'), f('lifted.refchanged.vcf'),
         '--refchanged-ids', f('refchanged_ids.tsv'),
+        '--hg38-ref', hg38_ref,
         '--svdb', *(f'{t}:{s}={f(f"svdb.{t}.{s}.vcf")}' for t in TOOLS for s in cn.SETS),
         '--raw-source', f('source.vcf'), '--raw-native', f('native.vcf'), '--chain', chain,
         '--links', links, '--metrics', metrics], check=True, capture_output=True)
@@ -92,6 +97,17 @@ class CompareNativeTest(unittest.TestCase):
         qc = self.rows('bcftools', source_id='14_19259092_DEL_19259140')[0]
         self.assertEqual((qc['match_class'], qc['tools_rejected']), ('lifted_only', 'picard:qc:REF_MISMATCH'))
         self.assertEqual(self.rows('bcftools', 'refchanged', match_class='native_only'), [])
+
+    def test_hg38_ref_classification_is_carried_to_link_rows(self):
+        state = self.rows('bcftools', 'refchanged',
+                          source_id='14_22629738_INS_22629738')
+        self.assertTrue(state)
+        self.assertEqual({row['HG38_REF'] for row in state}, {'swap'})
+        union_state = self.rows('union', 'refchanged',
+                                source_id='14_22629738_INS_22629738')
+        self.assertTrue(union_state)
+        self.assertEqual({row['HG38_REF'] for row in union_state}, {'swap'})
+        self.assertTrue(all(row['HG38_REF'] == '.' for row in self.rows('bcftools', 'main')))
 
     def test_union(self):
         # DUP: Picard has it native_only, bcftools matched -> union matched only
