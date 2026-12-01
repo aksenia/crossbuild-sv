@@ -1,4 +1,5 @@
 import os
+import shlex
 
 RESULTS_DIR  = config['results_dir']
 SAMPLE       = config['sample']
@@ -298,7 +299,30 @@ rule refchanged_ids:
         done | sort -u > {output.ids}
         """
 
-# ─── 9. Merge all normalized VCFs into one hg38 VCF ─────────────────────────
+# ─── 9. Classify REF-changed IDs against the hg38 reference ─────────────────
+rule classify_refchanged:
+    """Write one FASTA-validated HG38_REF state per REF-changed source ID."""
+    input:
+        ids = rules.refchanged_ids.output.ids,
+        source = rules.prep_source_vcf.output.vcf,
+        raw = expand(f"{LIFTOVER_DIR}/{{tool}}/{SAMPLE}.hg38.raw.vcf.gz", tool=TOOLS)
+    output:
+        classifications = f"{LIFTOVER_DIR}/merged/{SAMPLE}.HG38_REF.tsv"
+    params:
+        script = "/app/scripts/classify_refchanged.py",
+        fasta = config["ref"]["hg38_fasta"],
+        raw = lambda w, input: " ".join(
+            shlex.quote(f"{tool}={path}")
+            for tool, path in zip(TOOLS, input.raw)
+        )
+    shell:
+        """
+        python3 {params.script} --ids {input.ids} --source {input.source} \
+            --raw {params.raw} --hg38-fasta {params.fasta} \
+            --output {output.classifications}
+        """
+
+# ─── 10. Merge all normalized VCFs into one hg38 VCF ────────────────────────
 rule merge_liftovers:
     """
     Concatenate per-tool hg38 VCFs, sort, then collapse records with identical

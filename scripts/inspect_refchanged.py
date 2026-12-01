@@ -92,13 +92,12 @@ def allele_relation(source, lifted_ref):
 def classification_rows(ids, flagged_by, source, data, fasta):
     rows = []
     for sid in ids:
-        tool_flags = []
+        tool_flags = [tool for tool in data if tool in flagged_by[sid]]
+        tool_flags.extend(sorted(flagged_by[sid].difference(data)))
         fasta_relations = []
         fasta_mismatches = 0
 
-        for tool in ("crossmap", "bcftools", "picard", "transanno"):
-            if tool in flagged_by[sid]:
-                tool_flags.append(tool)
+        for tool in data:
             raw_records = data[tool]["raw"].get(sid, [])
             for record in raw_records:
                 swap = record["SWAP"]
