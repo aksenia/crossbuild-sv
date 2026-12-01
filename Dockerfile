@@ -44,6 +44,7 @@ RUN wget -q https://github.com/broadinstitute/picard/releases/download/3.4.0/pic
 COPY --from=transanno-builder /src/transanno/target/release/transanno /usr/local/bin/transanno
 
 COPY liftover/ ./liftover/
+COPY scripts/ ./scripts/
 COPY snake/ ./snake/
 COPY regions/ ./regions/
 
