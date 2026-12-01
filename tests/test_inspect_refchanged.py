@@ -41,12 +41,10 @@ class InspectRefchangedTest(unittest.TestCase):
             self.assertEqual(rows[0], {
                 "source_id": "id1",
                 "tools": "bcftools",
-                "approach_A": "no_swap_flag",
-                "approach_B": "swap",
-                "approach_C": "swap",
+                "HG38_REF": "swap",
             })
 
-    def test_approach_c_reports_reference_mismatch(self):
+    def test_hg38_ref_reports_reference_mismatch(self):
         with tempfile.TemporaryDirectory() as temp:
             fasta_path = os.path.join(temp, "hg38.fa")
             with open(fasta_path, "wb") as handle:
@@ -70,10 +68,9 @@ class InspectRefchangedTest(unittest.TestCase):
             finally:
                 fasta.close()
 
-            self.assertEqual(rows[0]["approach_A"], "swap")
-            self.assertEqual(rows[0]["approach_C"], "reference_mismatch")
+            self.assertEqual(rows[0]["HG38_REF"], "reference_mismatch")
 
-    def test_approach_c_preserves_disagreement_as_conflict(self):
+    def test_hg38_ref_preserves_disagreement_as_conflict(self):
         with tempfile.TemporaryDirectory() as temp:
             fasta_path = os.path.join(temp, "hg38.fa")
             with open(fasta_path, "wb") as handle:
@@ -100,7 +97,7 @@ class InspectRefchangedTest(unittest.TestCase):
             finally:
                 fasta.close()
 
-            self.assertEqual(rows[0]["approach_C"], "conflict")
+            self.assertEqual(rows[0]["HG38_REF"], "conflict")
 
 
 if __name__ == "__main__":
