@@ -80,6 +80,7 @@ One row per (tool, set, link). `.` = not applicable / missing.
 | `n_placements` | distinct CHROM/POS/END placements of this source ID across tools |
 | `tools_rejected` | `tool:reason` for tools that did not lift it; reason is the tool's own (CrossMap `Fail(...)`, bcftools/Picard FILTER, transanno `FAILED_REASON`) or `qc:<reason>` from `finalize_sv.py` |
 | `lift_CUPs`, `lift_DISCREPs` | hg38 region flags at the lifted placement |
+| `HG38_REF` | Approach C classification for REF-changed source IDs (`swap`, `reference_allele`, `third_allele`, `conflict`, `reference_mismatch`, or `unresolved`); `.` for other rows |
 | `exact` | 1 if same chrom and `d_pos == d_end == 0` |
 | `d_pos`, `d_end` | lifted − native POS / END (same chrom only) |
 | `d_svlen` | `lift_svlen − nat_svlen` |

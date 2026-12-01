@@ -22,8 +22,6 @@ def read_flagged_ids(path):
             if len(fields) != 2 or not all(fields):
                 raise ValueError(f"Expected ID and tool columns at {path}:{number}")
             flagged_by[fields[0]].add(fields[1])
-    if not flagged_by:
-        raise ValueError(f"No REF-changed IDs found in {path}")
     return flagged_by
 
 
