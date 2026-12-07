@@ -235,7 +235,7 @@ def main():
         tool: {stage: read_vcf(path, flagged_by, headers) for stage, path in stages.items()}
         for tool, stages in paths.items()
     }
-    summary = [f"Unique refchanged IDs: {len(ids)}", "The plan records 171 for wg4."]
+    summary = []
     for label, test in (
         ("Source IDs with symbolic ALT", lambda r: r["symbolic_alt"] == 1),
         ("Source IDs with multiallelic ALT", lambda r: "," in r["alt"]),
@@ -290,7 +290,6 @@ def main():
         "Counts per stage can overlap; allele categories can overlap.",
         "HG38_REF compares each raw lifted REF with the source alleles only after validating it against the hg38 FASTA.",
         "Allele comparisons do not normalize coordinates; conflicts and unresolved cases need review.",
-        f"Classification rows: {len(classifications)} unique source IDs.",
         f"HG38_REF swap classifications: {sum(row['HG38_REF'] == 'swap' for row in classifications)}.",
     ])
     (out / "summary.txt").write_text("\n".join(summary) + "\n")
