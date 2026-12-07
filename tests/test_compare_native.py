@@ -119,6 +119,34 @@ class CompareNativeTest(unittest.TestCase):
         self.assertEqual({row['HG38_REF'] for row in union_state}, {'swap'})
         self.assertTrue(all(row['HG38_REF'] == '.' for row in self.rows('bcftools', 'main')))
 
+    def test_refchanged_homozygous_swap_has_specific_diff_reason(self):
+        source_id = '14_22629738_INS_22629738'
+        rows = self.rows('bcftools', 'refchanged', source_id=source_id)
+        self.assertTrue(rows)
+        self.assertTrue(all(row['src_gt'] == '1/1' for row in rows))
+        self.assertTrue(all(row['match_class'] == 'lifted_only' for row in rows))
+        self.assertEqual({row['diff_reason'] for row in rows},
+                         {cn.HG38_REF_MATCH_REASON})
+        self.assertEqual(
+            self.metrics[('bcftools', 'refchanged', 'all',
+                          'lifted_only_hg38_ref_matches_sample')],
+            '1',
+        )
+
+    def test_hg38_ref_reason_requires_biallelic_homozygous_alt_genotype(self):
+        self.assertTrue(cn.is_homozygous_alt({'alt': 'C', 'gt': '1/1'}))
+        self.assertTrue(cn.is_homozygous_alt({'alt': 'C', 'gt': '1|1'}))
+        self.assertTrue(cn.is_homozygous_alt({'alt': 'C', 'gt': '1'}))
+        for record in (
+            {'alt': 'C', 'gt': '0/1'},
+            {'alt': 'C', 'gt': '0/0'},
+            {'alt': 'C', 'gt': './.'},
+            {'alt': 'C,G', 'gt': '1/1'},
+            {'alt': 'C,G', 'gt': '2/2'},
+        ):
+            with self.subTest(record=record):
+                self.assertFalse(cn.is_homozygous_alt(record))
+
     def test_union(self):
         # DUP: Picard has it native_only, bcftools matched -> union matched only
         dup = self.rows('union', native_id='chrY_20136373_DUP_20141502')

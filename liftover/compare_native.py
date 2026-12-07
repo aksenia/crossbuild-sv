@@ -41,6 +41,8 @@ NA = '.'
 NEAR_WINDOW = 1000
 REASONS = ('near_same_type', 'filtered_other_build', 'other_type_other_build',
            'no_hg19_sequence', 'none')
+HG38_REF_MATCH_REASON = 'hg38_ref_matches_sample'
+LIFTED_ONLY_REASONS = (HG38_REF_MATCH_REASON, *REASONS)
 OFFSET_BINS = [(0, '0'), (10, '1-10'), (100, '11-100'), (1000, '101-1k'), (float('inf'), '>1k')]
 
 COLUMNS = [
@@ -148,6 +150,14 @@ def svlen_of(r):
 
 def norm_gt(gt):
     return '/'.join(sorted(gt.replace('|', '/').split('/'))) if gt != NA else NA
+
+
+def is_homozygous_alt(record):
+    """Whether a biallelic source record has only alternate alleles in its GT."""
+    if len(record['alt'].split(',')) != 1:
+        return False
+    alleles = record['gt'].replace('|', '/').split('/')
+    return bool(alleles) and all(allele == '1' for allele in alleles)
 
 
 def ci(r, key):
@@ -435,6 +445,9 @@ class Builder:
         elif cls == 'lifted_only':
             svlen = row['lift_svlen'] if row['lift_svlen'] != NA else row['src_svlen']
             why = self.hg38.explain(row['lift_chrom'], row['lift_pos'], row['src_svtype'], svlen)
+            if (set_ == 'refchanged' and row['HG38_REF'] == 'swap'
+                    and src and is_homozygous_alt(src)):
+                why = (HG38_REF_MATCH_REASON, NA, NA)
         if cls != 'matched':
             row.update(zip(('diff_reason', 'nearest_dist', 'nearest_size_ratio'), why))
         row['context'] = row['native_context'] if nat else row['lifted_context']
@@ -604,17 +617,20 @@ def offset_metrics(rs, matched):
         m[f'matched_offset_{label}'] = counts[label]
 
     for cls, key in (('native_only', 'native_id'), ('lifted_only', 'source_id')):
+        reasons_order = LIFTED_ONLY_REASONS if cls == 'lifted_only' else REASONS
         linked = {r[key] for r in matched}
         per_id = {}
         for r in rs:
             if r['match_class'] == cls and r[key] not in linked:
-                why = (REASONS.index(r['diff_reason']), r['nearest_dist'] if r['nearest_dist'] != NA else 0)
+                why = (reasons_order.index(r['diff_reason']),
+                       r['nearest_dist'] if r['nearest_dist'] != NA else 0)
                 per_id[r[key]] = min(per_id.get(r[key], why), why)
-        reasons = Counter(REASONS[i] for i, _ in per_id.values())
-        for reason in REASONS:
+        reasons = Counter(reasons_order[i] for i, _ in per_id.values())
+        for reason in reasons_order:
             if cls == 'native_only' or reason != 'no_hg19_sequence':
                 m[f'{cls}_{reason}'] = reasons[reason]
-        near = Counter(offset_bin(d) for i, d in per_id.values() if REASONS[i] == 'near_same_type')
+        near = Counter(offset_bin(d) for i, d in per_id.values()
+                       if reasons_order[i] == 'near_same_type')
         for _, label in OFFSET_BINS[:-1]:   # nothing beyond NEAR_WINDOW
             m[f'{cls}_near_offset_{label}'] = near[label]
     return m

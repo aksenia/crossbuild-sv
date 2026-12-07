@@ -164,6 +164,12 @@ with genomic context, `context=<label>` (assessed rows only).
 | `lifted_only_<reason>` | lifted-only IDs by `diff_reason` (first in table order if placements differ). Sums to `lifted_only_ids` |
 | `native_only_near_offset_<bin>`, `lifted_only_near_offset_<bin>` | `near_same_type` calls by `nearest_dist`, bins `0` to `101-1k` |
 
+For `set=refchanged`, `lifted_only_hg38_ref_matches_sample` counts unique
+lifted-only source IDs classified as `HG38_REF=swap` whose source genotype is
+homozygous alternate. For these biallelic calls, the hg38 reference carries
+the source alternate allele, so a native variant call is not expected. This
+reason takes precedence over the generic unmatched-call explanations.
+
 Large offsets: SVDB links only close, similar calls (DEL/DUP: 0.8 overlap;
 INS: within 25 bp, SVLEN ratio 0.9, similar sequence with the `sample`
 profile), so a shifted call is usually unmatched with `near_same_type`, not
