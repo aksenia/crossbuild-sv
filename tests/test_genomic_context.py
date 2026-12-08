@@ -128,6 +128,7 @@ class GenomicContextTest(unittest.TestCase):
             "size_bin": "50-100",
             "precision": "precise",
             "in_region": 0,
+            "lift_strand": cn.NA,
             "context": "satellites",
         }
         self.assertIn("context=satellites", cn.strata(row))
