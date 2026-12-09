@@ -25,8 +25,9 @@ class GenomicContextTest(unittest.TestCase):
         return {"chrom": "chr1", "pos": pos, "info": {"SVTYPE": svtype, **info}}
 
     def test_coordinates_and_half_open_boundaries(self):
-        self.assertEqual(cn.breakpoint_interval(101), (100, 101))
-        self.assertEqual(cn.breakpoint_interval(101, (-10, 20)), (90, 121))
+        self.assertEqual(cn.call_context(self.record(0), self.regions, self.priorities), cn.NA)
+        self.assertEqual(cn.call_context(self.record(101, CIPOS="-10,20"),
+                                         self.regions, self.priorities), "satellites")
         for pos, expected in [(100, "unique"), (101, "satellites"),
                               (200, "satellites"), (201, "segdups"), (301, "unique")]:
             with self.subTest(pos=pos):
@@ -59,14 +60,14 @@ class GenomicContextTest(unittest.TestCase):
         outside = {**self.record(150), "chrom": "chrM"}
         self.assertEqual(cn.call_context(outside, self.regions, self.priorities), cn.NA)
 
-    def test_map_rejects_overlap_and_unknown_labels(self):
+    def test_load_prepared_map(self):
+        # Overlap/label validation belongs to build_context.sh, which produces
+        # the sorted exclusive map. The consumer only needs to read it.
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "context.bed"
-            for contents in ("chr1\t100\t200\tsatellites\nchr1\t199\t300\tsegdups\n",
-                             "chr1\t100\t200\tunknown\n"):
-                path.write_text(contents)
-                with self.assertRaises(ValueError):
-                    cn.load_context_intervals(path, self.priorities)
+            path = Path(directory) / "context.bed.gz"
+            with gzip.open(path, "wt") as handle:
+                handle.write("chr1\t100\t200\tsatellites\nchr1\t200\t300\tsegdups\n")
+            self.assertEqual(cn.load_context_intervals(path), self.regions)
 
     def test_counts_deduplicate_and_keep_sides_separate(self):
         matched = {
@@ -92,8 +93,8 @@ class GenomicContextTest(unittest.TestCase):
             ("x", "main", "native", "satellites", "unmatched"): 20,
             ("x", "main", "native", "unique", "unmatched"): 80,
         })
-        summaries = cn.context_summary(counts, self.priorities,
-                                       {"satellites": 0.02, "segdups": 0.03, "unique": 0.95})
+        summaries = list(cn.context_summary(counts, self.priorities,
+                                            {"satellites": 0.02, "segdups": 0.03, "unique": 0.95}))
         satellite = next(row for row in summaries if row["context"] == "satellites")
         self.assertAlmostEqual(satellite["matched_share"], 0.05)
         self.assertAlmostEqual(satellite["unmatched_share"], 0.20)
