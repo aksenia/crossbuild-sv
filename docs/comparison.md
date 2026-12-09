@@ -94,6 +94,17 @@ One row per (tool, set, link). `.` = not applicable / missing.
 | `svtype`, `size_bin`, `precision` | strata, taken from the native call when present (it is the reference), else from the source call. Size bins: `<50`, `50-100`, `100-500`, `500-1k`, `1k-10k`, `>=10k` |
 | `in_region` | 1 if any native, source or lifted region flag is set |
 | `lift_strand` | `LIFT_STRAND` of the lifted placement (`+`, `-`, `.` if none or no lifted call) |
+| `native_context` | Context at the native hg38 breakpoints; `.` if absent or unassessed |
+| `lifted_context` | Context at the lifted hg38 breakpoints; `.` if absent or unassessed. Union rows require agreement between tools at the same placement |
+| `context` | Native context when a native call is present; otherwise lifted context |
+
+### Optional genomic context
+
+Set `regions.giab_context` to the prepared hg38 BED and `regions.giab_context_flags` to the priority manifest. Optionally set `regions.giab_context_sizes` for genome fractions; use sizes matching the run’s chromosomes.
+
+Labels use POS for INS and POS/END for DEL/DUP/INV, including confidence intervals. Highest priority wins; no hit is `unique`; unassessed is `.`.
+
+Outputs: three context columns in `links.tsv.gz`, `context=<label>` strata in `metrics.tsv`, and a separate `context.tsv` with native/lifted counts, shares, and enrichment.
 
 ## `comparison/<sample>.metrics.tsv`
 
