@@ -211,6 +211,7 @@ Findings to keep in mind when reading results (reported, not "fixed"):
   pipeline recomputes END through the chain for all tools anyway.
 - **CrossMap lifts CIEND like a position** (`CIEND=0,1` becomes
   `CIEND=19907852,1`; HG002 WG: 2,036 of 2,325 records, other tools none).
+  CrossMap’s `END=\d+` regex has no boundary before `END`, so it also matches inside `CIEND=`.
   `finalize_sv.py` copies CIPOS/CIEND from the source record for all tools.
 - **Lift strand**: Picard tags reverse-complemented records
   `ReverseComplementedAlleles`, bcftools `FLIP`, transanno
