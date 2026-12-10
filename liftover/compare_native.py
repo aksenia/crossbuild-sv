@@ -325,13 +325,6 @@ class Builder:
         if a.context_bed:
             self.native_context = {nid: call_context(r, regions, self.context_priorities)
                                    for nid, r in self.nat.items()}
-            for tool, path in kv_args(a.tool_vcf).items():
-                for r in records(path):
-                    key = (tool, r['id'], r['chrom'], r['pos'], end_of(r))
-                    label = call_context(r, regions, self.context_priorities)
-                    if key in self.lifted_context and self.lifted_context[key] != label:
-                        raise ValueError(f'Conflicting labels for duplicate lifted record: {key}')
-                    self.lifted_context[key] = label
         self.rejected = load_rejections(kv_args(a.rejected), kv_args(a.qc_rejected))
         self.lift_flags, self.lift_strand = {}, {}
         for path in a.lifted_annotated:
@@ -339,6 +332,8 @@ class Builder:
                 key = (r['id'], r['chrom'], r['pos'], end_of(r))
                 self.lift_flags[key] = flags(r, HG38_FLAGS)
                 self.lift_strand[key] = r['info'].get('LIFT_STRAND', NA)
+                if a.context_bed:
+                    self.lifted_context[key] = call_context(r, regions, self.context_priorities)
         chains = ChainIndex(a.chain)
         self.hg19 = OtherBuild(raw_calls(a.raw_source, chains))
         self.hg38 = OtherBuild(raw_calls(a.raw_native))
@@ -362,13 +357,6 @@ class Builder:
             return NA
         best = min(dist.values())
         return ','.join(t for t in self.tools if dist.get(t) == best)
-
-    def placement_context(self, tool, sid, chrom, pos, end):
-        """For union, require agreement among tools at this exact placement."""
-        tools = self.tools if tool == 'union' else (tool,)
-        labels = {self.lifted_context[(t, sid, chrom, pos, end)] for t in tools
-                  if (t, sid, chrom, pos, end) in self.lifted_context}
-        return next(iter(labels)) if len(labels) == 1 else NA
 
     def row(self, tool, set_, cls, nid, lifted):
         row = dict.fromkeys(COLUMNS, NA)
@@ -397,13 +385,13 @@ class Builder:
                            **{f'src_{k}': v for k, v in sf.items()})
                 regions += sf.values()
             (chrom, pos, end), here = self.placement(sid, chrom, pos, tool, *end)
-            row['lifted_context'] = self.placement_context(tool, sid, chrom, pos, end)
             lf = self.lift_flags.get((sid, chrom, pos, end), dict.fromkeys(HG38_FLAGS, 0))
             regions += lf.values()
             lifted_tools = {t for ts in self.placements.get(sid, {}).values() for t in ts}
             row.update(lift_chrom=chrom, lift_pos=pos, lift_end=end,
                        lift_svlen=self.svlens.get((sid, chrom, pos), NA),
                        lift_strand=self.lift_strand.get((sid, chrom, pos, end), NA),
+                       lifted_context=self.lifted_context.get((sid, chrom, pos, end), NA),
                        tools_same_placement=','.join(t for t in self.tools if t in here) or NA,
                        n_tools_lifted=len(lifted_tools), n_placements=len(self.placements.get(sid, {})),
                        tools_rejected=','.join(f'{t}:{r}' for t, r in sorted(self.rejected.get(sid, {}).items())
@@ -483,12 +471,6 @@ class Builder:
                 if key not in seen:
                     seen.add(key)
                     out.append(dict(r, tool='union'))
-                    union_row = out[-1]
-                    if r['source_id'] != NA:
-                        union_row['lifted_context'] = self.placement_context(
-                            'union', r['source_id'], r['lift_chrom'], r['lift_pos'], r['lift_end'])
-                    union_row['context'] = (union_row['native_context'] if r['native_id'] != NA
-                                            else union_row['lifted_context'])
         return self.one_to_one(out)
 
     def one_to_one(self, rows):

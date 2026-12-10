@@ -111,18 +111,6 @@ class GenomicContextTest(unittest.TestCase):
             self.assertEqual(row["unmatched_share"], cn.NA)
             self.assertEqual(row["unmatched_vs_matched"], cn.NA)
 
-    def test_union_context_agreement(self):
-        builder = object.__new__(cn.Builder)
-        builder.tools = ("a", "b")
-        builder.lifted_context = {
-            ("a", "S", "chr1", 150, 150): "satellites",
-            ("b", "S", "chr1", 150, 150): "satellites",
-        }
-        self.assertEqual(builder.placement_context("union", "S", "chr1", 150, 150),
-                         "satellites")
-        builder.lifted_context[("b", "S", "chr1", 150, 150)] = "segdups"
-        self.assertEqual(builder.placement_context("union", "S", "chr1", 150, 150), cn.NA)
-
     def test_strata_include_assessed_context_only(self):
         row = {
             "svtype": "DEL",
@@ -202,6 +190,12 @@ class GenomicContextTest(unittest.TestCase):
             added = {"native_context", "lifted_context", "context"}
             strip = lambda row: {k: v for k, v in row.items() if k not in added}
             self.assertEqual([strip(r) for r in original_rows], [strip(r) for r in labelled_rows])
+            # Every lifted row, union included, carries its placement's label.
+            expected = {"chr14": "satellites", "chr21": "segdups", "chrY": "satellites"}
+            lifted_rows = [r for r in labelled_rows if r["lift_chrom"] != cn.NA]
+            self.assertTrue(any(r["tool"] == "union" for r in lifted_rows))
+            for r in lifted_rows:
+                self.assertEqual(r["lifted_context"], expected[r["lift_chrom"]])
 
 
 if __name__ == "__main__":
