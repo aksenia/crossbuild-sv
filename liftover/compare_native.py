@@ -15,9 +15,13 @@ sample_id so a cohort is just their concatenation:
                  svtype=|size=, region=, precision=, strand=). Counts are
                  kept next to rates so a cohort can pool numerators/
                  denominators instead of averaging rates.
+
+Optional context labels hg38 breakpoints (including CIs), preferring native
+  context. '.' is unassessed. Reports separate native calls and lifted placements.
 """
 import argparse
 import bisect
+import csv
 import gzip
 import re
 import statistics
@@ -51,6 +55,7 @@ COLUMNS = [
     'chrom_match', 'svtype_match', 'gt_match', 'closest_tool',
     'diff_reason', 'nearest_dist', 'nearest_size_ratio',
     'svtype', 'size_bin', 'in_region', 'precision', 'lift_strand',
+    'native_context', 'lifted_context', 'context',
 ]
 
 
@@ -68,6 +73,41 @@ def parse_info(info_str):
         elif field and field != '.':
             d[field] = True
     return d
+
+# ── Optional hg38 genomic context labels ────────────────────────────────────
+def load_context_intervals(path):
+    """Read the sorted, exclusive BED validated by regions/build_context.sh."""
+    regions = defaultdict(list)
+    with open_text(str(path)) as handle:
+        for chrom, start, end, label in csv.reader(handle, delimiter='\t'):
+            regions[chrom].append((int(start), int(end), label))
+    return regions
+
+
+def call_context(record, regions, priorities):
+    """Label breakpoints, not the affected span; malformed VCF bounds are unassessed."""
+    info, pos = record['info'], record['pos']
+    svtype = info.get('SVTYPE')
+    if svtype not in INTERVAL_TYPES | {'INS'} or not re.fullmatch(r'chr([1-9]|1[0-9]|2[0-2]|X|Y)', record['chrom']):
+        return NA
+    try:
+        points = [(pos, 'CIPOS')]
+        if svtype in INTERVAL_TYPES:
+            points.append((int(info['END']), 'CIEND'))
+        intervals, labels = regions.get(record['chrom'], []), []
+        for position, key in points:
+            bounds = info.get(key)
+            low, high = (0, 0) if bounds in (None, '.', '') else map(int, str(bounds).split(','))
+            start, end = max(0, position + low - 1), position + high
+            if pos < 1 or position < pos or low > high or end <= start:
+                return NA
+            # The prepared BED is exclusive and sorted: inspect only breakpoint hits.
+            first = max(0, bisect.bisect_left(intervals, (start,)) - 1)
+            last = bisect.bisect_left(intervals, (end,))
+            labels.extend(label for _, region_end, label in intervals[first:last] if region_end > start)
+    except (KeyError, TypeError, ValueError):
+        return NA
+    return min(labels, key=priorities.get, default='unique')
 
 
 def records(path):
@@ -271,9 +311,20 @@ def recip_overlap(svtype, a_pos, a_end, b_pos, b_end):
 class Builder:
     def __init__(self, a, tools):
         self.sample, self.tools = a.sample, tools
+
+        self.context_priorities = {}
+        if a.context_bed:
+            with open_text(a.context_flags) as handle:
+                self.context_priorities = {r['flag']: int(r['priority'])
+                                           for r in csv.DictReader(handle, delimiter='\t')}
+        regions = load_context_intervals(a.context_bed) if a.context_bed else {}
         self.src = {r['id']: r for r in records(a.source)}
         self.nat = {r['id']: r for r in records(a.native)}
         self.placements, self.svlens = load_placements(kv_args(a.tool_vcf))
+        self.native_context, self.lifted_context = {}, {}
+        if a.context_bed:
+            self.native_context = {nid: call_context(r, regions, self.context_priorities)
+                                   for nid, r in self.nat.items()}
         self.rejected = load_rejections(kv_args(a.rejected), kv_args(a.qc_rejected))
         self.lift_flags, self.lift_strand = {}, {}
         for path in a.lifted_annotated:
@@ -281,6 +332,8 @@ class Builder:
                 key = (r['id'], r['chrom'], r['pos'], end_of(r))
                 self.lift_flags[key] = flags(r, HG38_FLAGS)
                 self.lift_strand[key] = r['info'].get('LIFT_STRAND', NA)
+                if a.context_bed:
+                    self.lifted_context[key] = call_context(r, regions, self.context_priorities)
         chains = ChainIndex(a.chain)
         self.hg19 = OtherBuild(raw_calls(a.raw_source, chains))
         self.hg38 = OtherBuild(raw_calls(a.raw_native))
@@ -312,6 +365,7 @@ class Builder:
         regions = []
 
         if nat:
+            row["native_context"] = self.native_context.get(nid, NA)
             nlen = svlen_of(nat)
             row.update(native_id=nid, nat_chrom=nat['chrom'], nat_pos=nat['pos'], nat_end=end_of(nat),
                        nat_svtype=nat['info'].get('SVTYPE', NA), nat_svlen=nlen, nat_gt=nat['gt'],
@@ -337,6 +391,7 @@ class Builder:
             row.update(lift_chrom=chrom, lift_pos=pos, lift_end=end,
                        lift_svlen=self.svlens.get((sid, chrom, pos), NA),
                        lift_strand=self.lift_strand.get((sid, chrom, pos, end), NA),
+                       lifted_context=self.lifted_context.get((sid, chrom, pos, end), NA),
                        tools_same_placement=','.join(t for t in self.tools if t in here) or NA,
                        n_tools_lifted=len(lifted_tools), n_placements=len(self.placements.get(sid, {})),
                        tools_rejected=','.join(f'{t}:{r}' for t, r in sorted(self.rejected.get(sid, {}).items())
@@ -379,6 +434,7 @@ class Builder:
             why = self.hg38.explain(row['lift_chrom'], row['lift_pos'], row['src_svtype'], svlen)
         if cls != 'matched':
             row.update(zip(('diff_reason', 'nearest_dist', 'nearest_size_ratio'), why))
+        row['context'] = row['native_context'] if nat else row['lifted_context']
         return row
 
     def links(self, tool, set_, path):
@@ -463,6 +519,50 @@ class Builder:
                 r['n_links'] = len(per_native[r['native_id']])
         return rows
 
+def context_counts(rows):
+    """Count each native call / lifted placement once, preferring matched links."""
+    calls = {}
+    for row in rows:
+        identities = {'native': (row['native_id'],),
+                      'lifted': (row['source_id'], row['lift_chrom'], row['lift_pos'], row['lift_end'])}
+        for side, identity in identities.items():
+            if identity[0] == NA:
+                continue
+            key = (row['tool'], row['set'], side, row[f'{side}_context'], identity)
+            calls[key] = row['match_class'] == 'matched' or calls.get(key, False)
+    return Counter((*key[:4], 'matched' if matched else 'unmatched') for key, matched in calls.items())
+
+
+def context_ratio(numerator, denominator):
+    """Report ratios retain full precision; missing or zero baselines are undefined."""
+    return numerator / denominator if NA not in (numerator, denominator) and denominator > 0 else NA
+
+
+def context_summary(counts, priorities, genome_fractions=None):
+    """Shares use separate native/lifted baselines; unassessed calls stay in totals."""
+    labels = sorted(priorities, key=priorities.get) + ['unique', NA]
+    for tool, set_, side in sorted({key[:3] for key in counts}):
+        matched_total, unmatched_total = (
+            sum(counts[(tool, set_, side, label, status)] for label in labels)
+            for status in ('matched', 'unmatched'))
+        # The original comparison does not define native-only in refchanged.
+        unmatched_defined = not (set_ == 'refchanged' and side == 'native')
+        for label in labels:
+            matched = counts[(tool, set_, side, label, 'matched')]
+            unmatched = counts[(tool, set_, side, label, 'unmatched')]
+            matched_share = matched / matched_total if matched_total else NA
+            unmatched_share = unmatched / unmatched_total if unmatched_defined and unmatched_total else NA
+            fraction = (genome_fractions or {}).get(label, NA)
+            yield dict(
+                tool=tool, set=set_, side=side,
+                count_unit='native_call' if side == 'native' else 'lifted_placement', context=label,
+                matched_count=matched, unmatched_count=unmatched if unmatched_defined else NA,
+                matched_total=matched_total, unmatched_total=unmatched_total if unmatched_defined else NA,
+                matched_share=matched_share, unmatched_share=unmatched_share,
+                unmatched_vs_matched=context_ratio(unmatched_share, matched_share) if label != NA else NA,
+                genome_fraction=fraction,
+                unmatched_vs_genome=context_ratio(unmatched_share, fraction) if label != NA else NA)
+
 
 # ── Metrics ──────────────────────────────────────────────────────────────────
 def rate(num, den):
@@ -480,6 +580,8 @@ def strata(row):
     yield 'region=any' if row['in_region'] else 'region=none'
     if row['lift_strand'] in ('+', '-'):
         yield f"strand={row['lift_strand']}"
+    if row['context'] != NA:
+        yield f"context={row['context']}"
 
 
 def offset_metrics(rs, matched):
@@ -603,9 +705,26 @@ def main():
     p.add_argument('--chain', required=True, help='hg19->hg38 UCSC chain (diff_reason)')
     p.add_argument('--links', required=True)
     p.add_argument('--metrics', required=True)
+    p.add_argument('--context-bed', help='Prepared hg38 context BED, plain or gzip-compressed')
+    p.add_argument('--context-flags', help='TSV containing genomic context priorities')
+    p.add_argument('--context-report', help='Output TSV with context counts, shares and enrichment')
+    p.add_argument('--context-sizes', help='Prepared sizes TSV with the same chromosome scope as the analysis')
     a = p.parse_args()
+    if bool(a.context_bed) != bool(a.context_flags):
+        p.error("--context-bed and --context-flags must be supplied together")
+    if (a.context_report or a.context_sizes) and not a.context_bed:
+        p.error("--context-report and --context-sizes require both context inputs")
+    if a.context_report and a.context_report in (a.links, a.metrics):
+        p.error("The context report must have its own output path")
 
     b = Builder(a, a.tools.split(','))
+    # Reference bp totals were checked by build_context.sh; retain full precision.
+    genome_fractions = {}
+    if a.context_sizes:
+        with open_text(a.context_sizes) as handle:
+            sizes = {r['context']: int(r['bp']) for r in csv.DictReader(handle, delimiter='\t')}
+        total = sum(sizes.values())
+        genome_fractions = {label: bp / total for label, bp in sizes.items()}
     refchanged = defaultdict(set)
     with open(a.refchanged_ids) as fh:
         for line in fh:
@@ -627,6 +746,16 @@ def main():
         fh.write('sample_id\ttool\tset\tstratum\tmetric\tvalue\n')
         for rec in yield_metrics(b, refchanged) + comparison_metrics(rows):
             fh.write('\t'.join(map(str, (a.sample, *rec))) + '\n')
+
+    if a.context_report:
+        fields = ('sample_id tool set side count_unit context matched_count unmatched_count '
+                  'matched_total unmatched_total matched_share unmatched_share unmatched_vs_matched '
+                  'genome_fraction unmatched_vs_genome').split()
+        with open(a.context_report, 'w', newline='') as handle:
+            writer = csv.DictWriter(handle, fieldnames=fields, delimiter='\t')
+            writer.writeheader()
+            writer.writerows({'sample_id': a.sample, **summary} for summary in
+                             context_summary(context_counts(rows), b.context_priorities, genome_fractions))
 
 
 if __name__ == '__main__':

@@ -29,13 +29,9 @@ rule annotate_regions_hg19:
         tbi = f"{ANNOT_DIR}/source/{SAMPLE}.hg19.annotated.vcf.gz.tbi"
     params:
         cups     = config["regions"]["cups_hg19"],
-        cups_tbi = config["regions"]["cups_hg19"] + ".tbi",
         discreps = config["regions"]["discreps_hg19"],
-        disc_tbi = config["regions"]["discreps_hg19"] + ".tbi",
         centel   = config["regions"]["centel_hg19"],
-        cent_tbi = config["regions"]["centel_hg19"] + ".tbi",
         segdups  = config["regions"]["segdups_hg19"],
-        segd_tbi = config["regions"]["segdups_hg19"] + ".tbi",
         header   = config["regions"]["header"]
     shell:
         """
@@ -87,9 +83,7 @@ rule annotate_regions_hg38:
         part = "merged|refchanged"
     params:
         cups    = config["regions"]["cups_hg38"],
-        cups_tbi= config["regions"]["cups_hg38"] + ".tbi",
         discreps = config["regions"]["discreps_hg38"],
-        disc_tbi= config["regions"]["discreps_hg38"] + ".tbi",
         header  = config["regions"]["header"]
     shell:
         """
