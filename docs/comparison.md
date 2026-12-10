@@ -95,16 +95,24 @@ One row per (tool, set, link). `.` = not applicable / missing.
 | `in_region` | 1 if any native, source or lifted region flag is set |
 | `lift_strand` | `LIFT_STRAND` of the lifted placement (`+`, `-`, `.` if none or no lifted call) |
 | `native_context` | Context at the native hg38 breakpoints; `.` if absent or unassessed |
-| `lifted_context` | Context at the lifted hg38 breakpoints; `.` if absent or unassessed. Union rows require agreement between tools at the same placement |
+| `lifted_context` | Context at the lifted hg38 breakpoints, from the merged record of the placement (same key as `lift_strand`); `.` if absent or unassessed |
 | `context` | Native context when a native call is present; otherwise lifted context |
 
 ### Optional genomic context
 
-Set `regions.giab_context` to the prepared hg38 BED and `regions.giab_context_flags` to the priority manifest. Optionally set `regions.giab_context_sizes` for genome fractions; use sizes matching the run’s chromosomes.
+Set `regions.giab_context` to the hg38 BED built by
+`regions/build_context.sh` (see [plan.md](plan.md), Step 1; needs bedtools,
+which is not in the pipeline image). `regions.giab_context_flags` is the
+priority manifest `regions/giab_context_flags.tsv`. Optionally set
+`regions.giab_context_sizes` for genome fractions: the whole-genome table is
+`regions/giab_v3.6_context_sizes.tsv`; leave it unset for a contig subset.
 
-Labels use POS for INS and POS/END for DEL/DUP/INV, including confidence intervals. Highest priority wins; no hit is `unique`; unassessed is `.`.
+Labels use POS for INS and POS/END for DEL/DUP/INV, including confidence
+intervals. Highest priority wins; no hit is `unique`. Unassessed (`.`):
+contigs other than chr1-22, X, Y, other SV types, malformed CIs.
 
-Outputs: three context columns in `links.tsv.gz`, `context=<label>` strata in `metrics.tsv`, and a separate `context.tsv` with native/lifted counts, shares, and enrichment.
+Outputs: the three context columns above, `context=<label>` strata in
+`metrics.tsv` and `comparison/<sample>.context.tsv`.
 
 ## `comparison/<sample>.metrics.tsv`
 
@@ -135,7 +143,8 @@ Strata: `all`, `svtype=<T>`. Counted over source IDs.
 
 Strata: `all`, `svtype=`, `size=`, `precision=`, `region=any|none`,
 `svtype` crossed with size bin (e.g. `svtype=DEL|size=1k-10k`), and
-`strand=+|-` (lifted calls only: no recall or `native_only_*` metrics).
+`strand=+|-` (lifted calls only: no recall or `native_only_*` metrics) and,
+with genomic context, `context=<label>` (assessed rows only).
 
 | metric | meaning |
 |---|---|
@@ -163,6 +172,26 @@ matched with a large offset. Read
 Caveats: an ID counts as exact/within-CI if any of its matched rows is; a
 stratum taken from the native call can differ from the source call's
 (e.g. size bin), so `lifted_ids` per stratum is not a partition of the source.
+
+## `comparison/<sample>.context.tsv`
+
+Only with genomic context. One row per (tool, set, side, context). Each
+native call (`side=native`) or lifted placement (`side=lifted`) is counted
+once, as matched if any of its rows is matched.
+
+| column | meaning |
+|---|---|
+| `count_unit` | `native_call` or `lifted_placement` |
+| `context` | label, in priority order, then `unique` and `.` |
+| `matched_count`, `unmatched_count` | calls of this context with / without a match |
+| `matched_total`, `unmatched_total` | same, over all contexts including `.` |
+| `matched_share`, `unmatched_share` | count / total |
+| `unmatched_vs_matched` | `unmatched_share / matched_share` |
+| `genome_fraction` | bp of this context / all bp in the sizes table (`.` without sizes) |
+| `unmatched_vs_genome` | `unmatched_share / genome_fraction` |
+
+Unmatched columns are `.` for `set=refchanged`, `side=native` (no
+native-only there); ratios are `.` for context `.` or a zero denominator.
 
 ## Cohort metrics: `liftover/aggregate.py`
 

@@ -129,6 +129,7 @@ is no default configfile: `--configfile` is required.
 | `sv_types`, `pass_only` | source/native filter |
 | `liftover_tools` | subset/order of `crossmap, bcftools, picard, transanno` |
 | `comparison.svdb_overlap`, `comparison.svdb_profile` | SVDB linking parameters |
+| `regions.giab_context`, `regions.giab_context_flags`, `regions.giab_context_sizes` | optional genomic context, needs `native_vcf`; see [comparison.md](comparison.md#optional-genomic-context) |
 
 ### 4. Run
 
@@ -170,6 +171,7 @@ about 2–3 minutes on 8 cores.
 | `comparison/native/<s>.hg38.vcf.gz` | Prepared native calls (+ `qc_rejected.vcf`) |
 | `comparison/svdb/<tool>.<set>.vcf` | Raw SVDB link output |
 | `comparison/<s>.links.tsv.gz`, `comparison/<s>.metrics.tsv` | See [comparison.md](comparison.md) |
+| `comparison/<s>.context.tsv` | Genomic context counts and shares, only with `regions.giab_context`; see [comparison.md](comparison.md) |
 
 ### INFO fields in the merged hg38 VCFs
 
