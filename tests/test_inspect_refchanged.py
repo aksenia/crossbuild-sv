@@ -1,104 +1,43 @@
-import os
 import tempfile
 import unittest
+from pathlib import Path
 
 from scripts.inspect_refchanged import IndexedFasta, allele_relation, classification_rows
 
 
 class InspectRefchangedTest(unittest.TestCase):
-    def test_allele_relation_handles_reverse_complement_and_third_allele(self):
+    def test_orientation_is_explicit(self):
         source = {"ref": "A", "alt": "C"}
-        self.assertEqual(allele_relation(source, "G"), "swap")
-        self.assertEqual(allele_relation(source, "T"), "reference_allele")
-        self.assertEqual(allele_relation(source, "N"), "third_allele")
-        self.assertEqual(allele_relation(source, "GGA"), "third_allele")
+        self.assertEqual(allele_relation(source, "G", "-"), "swap")
+        self.assertEqual(allele_relation(source, "G", "+"), "third_allele")
+        self.assertEqual(allele_relation(source, "T", "-"), "undetermined")
+        self.assertEqual(allele_relation(source, "C", "."), "undetermined")
 
-    def test_classification_table_is_one_row_per_id_and_checks_fasta(self):
+    def test_symbolic_and_ambiguous_alleles_are_undetermined(self):
+        self.assertEqual(allele_relation({"ref": "A", "alt": "<DEL>"}, "C"), "undetermined")
+        self.assertEqual(allele_relation({"ref": "A", "alt": "C"}, "N"), "undetermined")
+
+    def test_uses_retained_placements_and_lists_disagreement(self):
         with tempfile.TemporaryDirectory() as temp:
-            fasta_path = os.path.join(temp, "hg38.fa")
-            with open(fasta_path, "wb") as handle:
-                handle.write(b">chr1\nACGT\nACGT\n")
-            with open(fasta_path + ".fai", "w") as handle:
-                handle.write("chr1\t8\t6\t4\t5\n")
-
-            source = {"id1": [{"ref": "A", "alt": "C"}]}
-            flagged_by = {"id1": {"bcftools"}}
-            data = {
-                tool: {"raw": {}, "retained": {}, "tool_rejected": {}, "qc_rejected": {}}
-                for tool in ("crossmap", "bcftools", "picard", "transanno")
-            }
-            data["bcftools"]["raw"]["id1"] = [{
-                "SWAP": "none", "ref": "C", "chrom": "chr1", "pos": "2",
-            }]
-
-            fasta = IndexedFasta(fasta_path)
+            path = Path(temp) / "hg38.fa"
+            path.write_text(">chr1\nACGT\n")
+            Path(str(path) + ".fai").write_text("chr1\t4\t6\t4\t5\n")
+            source = {"id1": [{"ref": "A", "alt": "C", "gt": "1/1"}]}
+            record = dict(ref="C", alt="A", chrom="chr1", pos="2", info={"LIFT_STRAND": "+"})
+            data = {"bcftools": {"retained": {"id1": [record]}}}
+            fasta = IndexedFasta(str(path))
             try:
-                rows = classification_rows(["id1"], flagged_by, source, data, fasta)
+                evidence = []
+                rows = classification_rows(["id1"], {"id1": {"bcftools"}}, source, data, fasta, evidence)
+                self.assertEqual(rows[0]["HG38_REF"], "swap")
+                self.assertEqual(evidence[0]["ref_matches_fasta"], 1)
+                data["picard"] = {"retained": {"id1": [dict(record, ref="G", pos="3")]}}
+                rows = classification_rows(["id1"], {"id1": {"bcftools"}}, source, data, fasta)
+                self.assertEqual(rows[0]["HG38_REF"], "undetermined")
             finally:
                 fasta.close()
 
-            self.assertEqual(len(rows), 1)
-            self.assertEqual(rows[0], {
-                "source_id": "id1",
-                "tools": "bcftools",
-                "HG38_REF": "swap",
-            })
-
-    def test_hg38_ref_reports_reference_mismatch(self):
-        with tempfile.TemporaryDirectory() as temp:
-            fasta_path = os.path.join(temp, "hg38.fa")
-            with open(fasta_path, "wb") as handle:
-                handle.write(b">chr1\nACGT\n")
-            with open(fasta_path + ".fai", "w") as handle:
-                handle.write("chr1\t4\t6\t4\t5\n")
-
-            source = {"id1": [{"ref": "A", "alt": "C"}]}
-            flagged_by = {"id1": {"bcftools"}}
-            data = {
-                tool: {"raw": {}, "retained": {}, "tool_rejected": {}, "qc_rejected": {}}
-                for tool in ("crossmap", "bcftools", "picard", "transanno")
-            }
-            data["bcftools"]["raw"]["id1"] = [{
-                "SWAP": "1", "ref": "A", "chrom": "chr1", "pos": "2",
-            }]
-
-            fasta = IndexedFasta(fasta_path)
-            try:
-                rows = classification_rows(["id1"], flagged_by, source, data, fasta)
-            finally:
-                fasta.close()
-
-            self.assertEqual(rows[0]["HG38_REF"], "reference_mismatch")
-
-    def test_hg38_ref_preserves_disagreement_as_conflict(self):
-        with tempfile.TemporaryDirectory() as temp:
-            fasta_path = os.path.join(temp, "hg38.fa")
-            with open(fasta_path, "wb") as handle:
-                handle.write(b">chr1\nACGT\n")
-            with open(fasta_path + ".fai", "w") as handle:
-                handle.write("chr1\t4\t6\t4\t5\n")
-
-            source = {"id1": [{"ref": "A", "alt": "C"}]}
-            flagged_by = {"id1": {"bcftools", "picard"}}
-            data = {
-                tool: {"raw": {}, "retained": {}, "tool_rejected": {}, "qc_rejected": {}}
-                for tool in ("crossmap", "bcftools", "picard", "transanno")
-            }
-            data["bcftools"]["raw"]["id1"] = [{
-                "SWAP": "none", "ref": "C", "chrom": "chr1", "pos": "2",
-            }]
-            data["picard"]["raw"]["id1"] = [{
-                "SWAP": "none", "ref": "A", "chrom": "chr1", "pos": "2",
-            }]
-
-            fasta = IndexedFasta(fasta_path)
-            try:
-                rows = classification_rows(["id1"], flagged_by, source, data, fasta)
-            finally:
-                fasta.close()
-
-            self.assertEqual(rows[0]["HG38_REF"], "conflict")
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_missing_placement_is_undetermined(self):
+        rows = classification_rows(["id1"], {"id1": {"picard"}},
+                                   {"id1": [{"ref": "A", "alt": "C"}]}, {}, None)
+        self.assertEqual(rows[0]["HG38_REF"], "undetermined")

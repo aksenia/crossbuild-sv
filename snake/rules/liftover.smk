@@ -314,12 +314,22 @@ rule classify_refchanged:
     input:
         ids = rules.refchanged_ids.output.ids,
         source = rules.prep_source_vcf.output.vcf,
-        raw = expand(f"{LIFTOVER_DIR}/{{tool}}/{SAMPLE}.hg38.raw.vcf.gz", tool=TOOLS)
+        raw = expand(f"{LIFTOVER_DIR}/{{tool}}/{SAMPLE}.hg38.raw.vcf.gz", tool=TOOLS),
+        lifted = expand(f"{LIFTOVER_DIR}/{{tool}}/{SAMPLE}.hg38.vcf.gz", tool=TOOLS),
+        fasta = config["ref"]["hg38_fasta"],
+        fai = config["ref"]["hg38_fasta"] + ".fai"
     output:
-        classifications = f"{LIFTOVER_DIR}/merged/{SAMPLE}.HG38_REF.tsv"
+        classifications = f"{LIFTOVER_DIR}/merged/{SAMPLE}.HG38_REF.tsv",
+        evidence = f"{LIFTOVER_DIR}/merged/{SAMPLE}.HG38_REF.placements.tsv",
+        flags = f"{LIFTOVER_DIR}/merged/{SAMPLE}.HG38_REF.flags.tsv",
+        gt = f"{LIFTOVER_DIR}/merged/{SAMPLE}.HG38_REF.gt.tsv",
+        disagreements = f"{LIFTOVER_DIR}/merged/{SAMPLE}.HG38_REF.disagreements.tsv"
     params:
         script = "/app/scripts/classify_refchanged.py",
-        fasta = config["ref"]["hg38_fasta"],
+        lifted = lambda w, input: " ".join(
+            shlex.quote(f"{tool}={path}")
+            for tool, path in zip(TOOLS, input.lifted)
+        ),
         raw = lambda w, input: " ".join(
             shlex.quote(f"{tool}={path}")
             for tool, path in zip(TOOLS, input.raw)
@@ -327,8 +337,10 @@ rule classify_refchanged:
     shell:
         """
         python3 {params.script} --ids {input.ids} --source {input.source} \
-            --raw {params.raw} --hg38-fasta {params.fasta} \
-            --output {output.classifications}
+            --raw {params.raw} --lifted {params.lifted} --hg38-fasta {input.fasta:q} \
+            --output {output.classifications:q} --evidence {output.evidence:q} \
+            --flag-summary {output.flags:q} --gt-summary {output.gt:q} \
+            --disagreements {output.disagreements:q}
         """
 
 # ─── 10. Merge all normalized VCFs into one hg38 VCF ────────────────────────

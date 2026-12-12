@@ -80,7 +80,7 @@ One row per (tool, set, link). `.` = not applicable / missing.
 | `n_placements` | distinct CHROM/POS/END placements of this source ID across tools |
 | `tools_rejected` | `tool:reason` for tools that did not lift it; reason is the tool's own (CrossMap `Fail(...)`, bcftools/Picard FILTER, transanno `FAILED_REASON`) or `qc:<reason>` from `finalize_sv.py` |
 | `lift_CUPs`, `lift_DISCREPs` | hg38 region flags at the lifted placement |
-| `HG38_REF` | Approach C classification for REF-changed source IDs (`swap`, `reference_allele`, `third_allele`, `conflict`, `reference_mismatch`, or `unresolved`); `.` for other rows |
+| `HG38_REF` | Approach C classification for REF-changed source IDs (`swap`, `third_allele`, or `undetermined`); `.` for other rows |
 | `exact` | 1 if same chrom and `d_pos == d_end == 0` |
 | `d_pos`, `d_end` | lifted − native POS / END (same chrom only) |
 | `d_svlen` | `lift_svlen − nat_svlen` |
@@ -166,7 +166,7 @@ with genomic context, `context=<label>` (assessed rows only).
 
 For `set=refchanged`, `lifted_only_hg38_ref_matches_sample` counts unique
 lifted-only source IDs classified as `HG38_REF=swap` whose source genotype is
-homozygous alternate. For these biallelic calls, the hg38 reference carries
+`1/1` or `1|1`. For these biallelic calls, the hg38 reference carries
 the source alternate allele, so a native variant call is not expected. This
 reason takes precedence over the generic unmatched-call explanations.
 
@@ -217,3 +217,61 @@ python3 liftover/aggregate.py --output cohort.metrics.tsv runs/*/comparison/*.me
 - `median_abs_d_pos` / `median_abs_d_end` are the median of the per-sample
   medians.
 - A `sample_id` seen in two input files is an error (it would double count).
+
+
+## Step 2 REF-changed outputs
+
+The existing `classify_refchanged` rule writes one
+`liftover/merged/<sample>.HG38_REF.tsv` classification per source ID.
+It uses each tool's finalized hg38 placement and existing `LIFT_STRAND`;
+source alleles are reverse complemented only for `-` lifts. Exact allele
+strings are compared to the hg38 FASTA at that placement, without flanks,
+realignment or another chain lookup. The lifted REF must match FASTA.
+A source ALT equal to the hg38 allele gives `swap`; neither source allele
+equal gives `third_allele`. Source REF matches, symbolic or ambiguous
+source alleles, missing strand, absent retained placements, REF mismatches,
+and disagreement between placements give `undetermined`. Exact sequence
+comparison can leave normalized representations undetermined; no heuristic
+resolves them. Tool flags do not decide the label.
+
+The same pass also writes:
+
+- `HG38_REF.placements.tsv`: per-placement FASTA evidence, REF/ALT matches,
+  source GT, strand, label and reason; IDs without retained placements are
+  explicitly listed.
+- `HG38_REF.disagreements.tsv`: all placements for IDs whose labels differ;
+  these IDs retain `undetermined` until reviewed.
+- `HG38_REF.flags.tsv`: one-time cross-check of the common FASTA label
+  against raw bcftools `SWAP` and transanno `REF_CHANGED` values. Counts
+  are unique source IDs per tool, including missing raw records.
+- `HG38_REF.gt.tsv`: three labels by source `0/1` and `1/1` (phased GTs
+  included). `other_GT` accounts for all remaining genotypes, whose actual
+  values remain in the placement evidence.
+
+These filenames have the same `<sample>.` prefix as `HG38_REF.tsv`.
+Comparison reuses the saved labels in links and `HG38_REF=<label>` metric
+strata. `comparison/<sample>.refchanged.tsv` summarizes those saved links
+by tool, label and source GT: matched, lifted-only, expected absence on
+hg38, and remaining lifted-only IDs. Counts exclude a source ID from
+lifted-only if any placement is matched. This separates the change in
+unmatched explanations without changing the original precision denominator
+or rerunning classification. No SVTYPE changes are made.
+
+For an existing server run, request `comparison/<sample>.refchanged.tsv`
+with the run's usual Snakemake command/configuration. Its dependencies
+reuse existing liftover and SVDB outputs and generate classification,
+comparison outputs and the summary as needed. `inspect_refchanged.py`
+can also summarize already updated links directly:
+
+```sh
+python3 scripts/inspect_refchanged.py \
+  --links <run>/comparison/<sample>.links.tsv.gz \
+  --output <run>/comparison/<sample>.refchanged.tsv
+```
+
+Verification and numerical results are pending the server run.
+
+The Step 2 scripts reuse `compare_native.py`'s VCF reader, genotype
+normalization and keyed arguments, `merge_tools.py`'s REF-changed ID loader,
+and the existing `pysam.FastaFile` dependency. They do not implement a
+separate FASTA index reader or collect unused VCF header diagnostics.

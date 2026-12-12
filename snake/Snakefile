@@ -36,7 +36,8 @@ rule all:
         f"{RESULTS}/annotated/merged/{SAMPLE}.merged.hg38.annotated.vcf.gz",
         f"{RESULTS}/annotated/merged/{SAMPLE}.refchanged.hg38.annotated.vcf.gz",
         *([f"{RESULTS}/comparison/{SAMPLE}.links.tsv.gz",
-           f"{RESULTS}/comparison/{SAMPLE}.metrics.tsv"] if COMPARE else []),
+           f"{RESULTS}/comparison/{SAMPLE}.metrics.tsv",
+           f"{RESULTS}/comparison/{SAMPLE}.refchanged.tsv"] if COMPARE else []),
         *([f"{RESULTS}/comparison/{SAMPLE}.context.tsv"] if CONTEXT else [])
 
 include: "rules/liftover.smk"

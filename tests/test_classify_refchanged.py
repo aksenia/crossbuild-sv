@@ -30,7 +30,7 @@ class ClassifyRefchangedTest(unittest.TestCase):
                 handle.write(
                     "##fileformat=VCFv4.3\n"
                     "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n"
-                    "chr1\t2\tid1\tC\t<DEL>\t.\tPASS\tSWAP=none\n"
+                    "chr1\t2\tid1\tC\t<DEL>\t.\tPASS\tSWAP=none;LIFT_STRAND=+\n"
                 )
 
             fasta = root / "hg38.fa"
@@ -43,6 +43,11 @@ class ClassifyRefchangedTest(unittest.TestCase):
                 "--ids", str(ids),
                 "--source", str(source),
                 "--raw", f"bcftools={raw}",
+                "--lifted", f"bcftools={raw}",
+                "--evidence", str(root / "placements.tsv"),
+                "--flag-summary", str(root / "flags.tsv"),
+                "--gt-summary", str(root / "gt.tsv"),
+                "--disagreements", str(root / "disagreements.tsv"),
                 "--hg38-fasta", str(fasta),
                 "--output", str(output),
             ]
@@ -56,7 +61,7 @@ class ClassifyRefchangedTest(unittest.TestCase):
                 rows,
                 [
                     {"source_id": "id1", "tools": "bcftools", "HG38_REF": "swap"},
-                    {"source_id": "id2", "tools": "picard", "HG38_REF": "unresolved"},
+                    {"source_id": "id2", "tools": "picard", "HG38_REF": "undetermined"},
                 ],
             )
 
@@ -79,6 +84,11 @@ class ClassifyRefchangedTest(unittest.TestCase):
                 "--ids", str(ids),
                 "--source", str(source),
                 "--raw", f"bcftools={raw}",
+                "--lifted", f"bcftools={raw}",
+                "--evidence", str(root / "placements.tsv"),
+                "--flag-summary", str(root / "flags.tsv"),
+                "--gt-summary", str(root / "gt.tsv"),
+                "--disagreements", str(root / "disagreements.tsv"),
                 "--hg38-fasta", str(fasta),
                 "--output", str(output),
             ]

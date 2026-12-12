@@ -157,7 +157,7 @@ def is_homozygous_alt(record):
     if len(record['alt'].split(',')) != 1:
         return False
     alleles = record['gt'].replace('|', '/').split('/')
-    return bool(alleles) and all(allele == '1' for allele in alleles)
+    return alleles == ['1', '1']
 
 
 def ci(r, key):
@@ -596,6 +596,8 @@ def strata(row):
     yield 'region=any' if row['in_region'] else 'region=none'
     if row['lift_strand'] in ('+', '-'):
         yield f"strand={row['lift_strand']}"
+    if row['HG38_REF'] in ('swap', 'third_allele', 'undetermined'):
+        yield f"HG38_REF={row['HG38_REF']}"
     if row['context'] != NA:
         yield f"context={row['context']}"
 
@@ -722,8 +724,8 @@ def read_hg38_ref(path, refchanged):
                 raise ValueError(f"Unexpected or empty source_id at {path}:{line}")
             if source_id in classifications:
                 raise ValueError(f"Duplicate source_id {source_id} in {path}:{line}")
-            if not state:
-                raise ValueError(f"Missing HG38_REF state at {path}:{line}")
+            if state not in ("swap", "third_allele", "undetermined"):
+                raise ValueError(f"Invalid HG38_REF state {state!r} at {path}:{line}")
             classifications[source_id] = state
 
     missing = set(refchanged) - classifications.keys()

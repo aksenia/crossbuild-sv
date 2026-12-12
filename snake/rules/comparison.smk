@@ -165,3 +165,15 @@ rule compare_native:
             --svdb {params.svdb} --raw-source {input.raw_source} --raw-native {input.raw_native} \\
             --chain {params.chain} --links {output.links} --metrics {output.metrics} {params.context_args}
         """
+
+
+rule report_refchanged:
+    """Summarize Step 2 from existing links without repeating classification."""
+    input:
+        links = rules.compare_native.output.links
+    output:
+        report = f"{COMP_DIR}/{SAMPLE}.refchanged.tsv"
+    shell:
+        """
+        python3 /app/scripts/inspect_refchanged.py --links {input.links:q} --output {output.report:q}
+        """
