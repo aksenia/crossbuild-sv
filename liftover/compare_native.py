@@ -27,6 +27,7 @@ import re
 import statistics
 from collections import Counter, defaultdict
 
+from merge_tools import load_refchanged, read_hg38_ref
 from finalize_sv import ChainIndex, bare_contig   # sibling script
 
 SRC_FLAGS = ('CUPs', 'DISCREPs', 'CENTEL', 'SEGDUP')
@@ -39,10 +40,9 @@ NA = '.'
 # Unmatched calls: what the other build has within NEAR_WINDOW bp, first
 # matching reason wins (see OtherBuild.explain).
 NEAR_WINDOW = 1000
-REASONS = ('near_same_type', 'filtered_other_build', 'other_type_other_build',
-           'no_hg19_sequence', 'none')
 HG38_REF_MATCH_REASON = 'hg38_ref_matches_sample'
-LIFTED_ONLY_REASONS = (HG38_REF_MATCH_REASON, *REASONS)
+REASONS = (HG38_REF_MATCH_REASON, 'near_same_type', 'filtered_other_build',
+           'other_type_other_build', 'no_hg19_sequence', 'none')
 OFFSET_BINS = [(0, '0'), (10, '1-10'), (100, '11-100'), (1000, '101-1k'), (float('inf'), '>1k')]
 
 COLUMNS = [
@@ -150,14 +150,6 @@ def svlen_of(r):
 
 def norm_gt(gt):
     return '/'.join(sorted(gt.replace('|', '/').split('/'))) if gt != NA else NA
-
-
-def is_homozygous_alt(record):
-    """Whether a biallelic source record has only alternate alleles in its GT."""
-    if len(record['alt'].split(',')) != 1:
-        return False
-    alleles = record['gt'].replace('|', '/').split('/')
-    return alleles == ['1', '1']
 
 
 def ci(r, key):
@@ -320,7 +312,7 @@ def recip_overlap(svtype, a_pos, a_end, b_pos, b_end):
 
 
 class Builder:
-    def __init__(self, a, tools, hg38_ref):
+    def __init__(self, a, tools):
         self.sample, self.tools = a.sample, tools
 
         self.context_priorities = {}
@@ -329,7 +321,7 @@ class Builder:
                 self.context_priorities = {r['flag']: int(r['priority'])
                                            for r in csv.DictReader(handle, delimiter='\t')}
         regions = load_context_intervals(a.context_bed) if a.context_bed else {}
-        self.hg38_ref = hg38_ref
+        self.hg38_ref = read_hg38_ref(a.hg38_ref) if a.hg38_ref else {}
         self.src = {r['id']: r for r in records(a.source)}
         self.nat = {r['id']: r for r in records(a.native)}
         self.placements, self.svlens = load_placements(kv_args(a.tool_vcf))
@@ -389,7 +381,8 @@ class Builder:
 
         if lifted:
             sid, chrom, pos, *end = lifted
-            row['HG38_REF'] = self.hg38_ref.get(sid, NA)
+            if set_ == 'refchanged':
+                row['HG38_REF'], source_alt_index = self.hg38_ref.get(sid, (NA, NA))
             src = self.src.get(sid)
             if src:
                 sf = flags(src, SRC_FLAGS)
@@ -444,10 +437,11 @@ class Builder:
                 why = ('no_hg19_sequence', NA, NA)
         elif cls == 'lifted_only':
             svlen = row['lift_svlen'] if row['lift_svlen'] != NA else row['src_svlen']
-            why = self.hg38.explain(row['lift_chrom'], row['lift_pos'], row['src_svtype'], svlen)
             if (set_ == 'refchanged' and row['HG38_REF'] == 'swap'
-                    and src and is_homozygous_alt(src)):
+                    and source_alt_index == '1' and norm_gt(row['src_gt']) == '1/1'):
                 why = (HG38_REF_MATCH_REASON, NA, NA)
+            else:
+                why = self.hg38.explain(row['lift_chrom'], row['lift_pos'], row['src_svtype'], svlen)
         if cls != 'matched':
             row.update(zip(('diff_reason', 'nearest_dist', 'nearest_size_ratio'), why))
         row['context'] = row['native_context'] if nat else row['lifted_context']
@@ -596,8 +590,6 @@ def strata(row):
     yield 'region=any' if row['in_region'] else 'region=none'
     if row['lift_strand'] in ('+', '-'):
         yield f"strand={row['lift_strand']}"
-    if row['HG38_REF'] in ('swap', 'third_allele', 'undetermined'):
-        yield f"HG38_REF={row['HG38_REF']}"
     if row['context'] != NA:
         yield f"context={row['context']}"
 
@@ -619,20 +611,17 @@ def offset_metrics(rs, matched):
         m[f'matched_offset_{label}'] = counts[label]
 
     for cls, key in (('native_only', 'native_id'), ('lifted_only', 'source_id')):
-        reasons_order = LIFTED_ONLY_REASONS if cls == 'lifted_only' else REASONS
         linked = {r[key] for r in matched}
         per_id = {}
         for r in rs:
             if r['match_class'] == cls and r[key] not in linked:
-                why = (reasons_order.index(r['diff_reason']),
-                       r['nearest_dist'] if r['nearest_dist'] != NA else 0)
+                why = (REASONS.index(r['diff_reason']), r['nearest_dist'] if r['nearest_dist'] != NA else 0)
                 per_id[r[key]] = min(per_id.get(r[key], why), why)
-        reasons = Counter(reasons_order[i] for i, _ in per_id.values())
-        for reason in reasons_order:
-            if cls == 'native_only' or reason != 'no_hg19_sequence':
+        reasons = Counter(REASONS[i] for i, _ in per_id.values())
+        for reason in REASONS:
+            if reason != ('no_hg19_sequence' if cls == 'lifted_only' else HG38_REF_MATCH_REASON):
                 m[f'{cls}_{reason}'] = reasons[reason]
-        near = Counter(offset_bin(d) for i, d in per_id.values()
-                       if reasons_order[i] == 'near_same_type')
+        near = Counter(offset_bin(d) for i, d in per_id.values() if REASONS[i] == 'near_same_type')
         for _, label in OFFSET_BINS[:-1]:   # nothing beyond NEAR_WINDOW
             m[f'{cls}_near_offset_{label}'] = near[label]
     return m
@@ -644,6 +633,7 @@ def comparison_metrics(rows):
         for s in strata(r):
             groups[(r['tool'], r['set'], s)].append(r)
     out = []
+    expected = f'lifted_only_{HG38_REF_MATCH_REASON}'
     for (tool, set_, stratum), rs in sorted(groups.items()):
         matched = [r for r in rs if r['match_class'] == 'matched']
         ids = lambda cls: {r['source_id'] for r in rs if r['match_class'] in cls}
@@ -671,6 +661,10 @@ def comparison_metrics(rows):
         m['gt_match_rate'] = rate(m['gt_match_ids'], m['matched_ids'])
         m.update({k: v for k, v in offset_metrics(rs, matched).items()
                   if not (no_native and k.startswith('native_only'))})
+        if set_ == 'refchanged':
+            m['remaining_lifted_only_ids'] = m['lifted_only_ids'] - m[expected]
+        else:
+            del m[expected]
         for d in ('d_pos', 'd_end'):
             vals = [abs(r[d]) for r in matched if r[d] != NA]
             m[f'median_abs_{d}'] = statistics.median(vals) if vals else NA
@@ -709,31 +703,6 @@ def yield_metrics(b, refchanged):
     return out
 
 
-def read_hg38_ref(path, refchanged):
-    expected_fields = ['source_id', 'tools', 'HG38_REF']
-    classifications = {}
-    with open(path, newline='') as handle:
-        reader = csv.DictReader(handle, delimiter='\t')
-        if reader.fieldnames != expected_fields:
-            raise ValueError(
-                f"Expected columns {expected_fields} in {path}; got {reader.fieldnames}"
-            )
-        for line, row in enumerate(reader, 2):
-            source_id, state = row['source_id'], row['HG38_REF']
-            if not source_id or source_id not in refchanged:
-                raise ValueError(f"Unexpected or empty source_id at {path}:{line}")
-            if source_id in classifications:
-                raise ValueError(f"Duplicate source_id {source_id} in {path}:{line}")
-            if state not in ("swap", "third_allele", "undetermined"):
-                raise ValueError(f"Invalid HG38_REF state {state!r} at {path}:{line}")
-            classifications[source_id] = state
-
-    missing = set(refchanged) - classifications.keys()
-    if missing:
-        raise ValueError(f"Missing HG38_REF classifications in {path}: {sorted(missing)}")
-    return classifications
-
-
 def main():
     p = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     p.add_argument('--sample', required=True)
@@ -745,7 +714,7 @@ def main():
     p.add_argument('--qc-rejected', nargs='+', required=True, metavar='TOOL=VCF')
     p.add_argument('--lifted-annotated', nargs='+', required=True, help='annotated merged hg38 VCFs')
     p.add_argument('--refchanged-ids', required=True)
-    p.add_argument('--hg38-ref', required=True, help='HG38_REF classifications for REF-changed IDs')
+    p.add_argument('--hg38-ref', help='shared classifications with the matching source ALT index')
     p.add_argument('--svdb', nargs='+', required=True, metavar='TOOL:SET=VCF')
     p.add_argument('--raw-source', required=True, help='unfiltered hg19 input VCF (diff_reason)')
     p.add_argument('--raw-native', required=True, help='unfiltered native hg38 VCF (diff_reason)')
@@ -764,6 +733,7 @@ def main():
     if a.context_report and a.context_report in (a.links, a.metrics):
         p.error("The context report must have its own output path")
 
+    b = Builder(a, a.tools.split(','))
     # Reference bp totals were checked by build_context.sh; retain full precision.
     genome_fractions = {}
     if a.context_sizes:
@@ -771,14 +741,7 @@ def main():
             sizes = {r['context']: int(r['bp']) for r in csv.DictReader(handle, delimiter='\t')}
         total = sum(sizes.values())
         genome_fractions = {label: bp / total for label, bp in sizes.items()}
-    refchanged = defaultdict(set)
-    with open(a.refchanged_ids) as fh:
-        for line in fh:
-            sid, tool = line.split()
-            refchanged[sid].add(tool)
-
-    hg38_ref = read_hg38_ref(a.hg38_ref, refchanged)
-    b = Builder(a, a.tools.split(','), hg38_ref)
+    refchanged = load_refchanged(a.refchanged_ids)
     rows = []
     for key, path in kv_args(a.svdb).items():
         tool, set_ = key.split(':')

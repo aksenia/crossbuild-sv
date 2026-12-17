@@ -78,20 +78,25 @@ rule lifted_set:
     """One tool's normalized calls restricted to the main or REF-changed set."""
     input:
         vcf = f"{LIFTOVER_DIR}/{{tool}}/{SAMPLE}.hg38.vcf.gz",
-        ids = rules.refchanged_ids.output.ids
+        ids = rules.refchanged_ids.output.ids,
+        hg38_ref = lambda w: rules.classify_refchanged.output.classifications if w.set == "refchanged" else []
     output:
         vcf = f"{COMP_DIR}/sets/{{tool}}.{{set}}.vcf.gz"
     wildcard_constraints:
         tool = "|".join(TOOLS),
         set  = "|".join(SETS)
-    params:
-        expr = lambda w: "-e" if w.set == "main" else "-i"
     shell:
         """
         mkdir -p {COMP_DIR}/sets
         IDS=$(mktemp)
         cut -f1 {input.ids} | sort -u > $IDS
-        bcftools view {params.expr} "ID=@$IDS" -Oz -o {output.vcf} {input.vcf}
+        if [ "{wildcards.set}" = main ]; then
+            bcftools view -e "ID=@$IDS" -Oz -o {output.vcf:q} {input.vcf:q}
+        else
+            bcftools view -i "ID=@$IDS" {input.vcf:q} |
+                python3 {SCRIPTS}/merge_tools.py --hg38-ref {input.hg38_ref:q} |
+                bcftools view -Oz -o {output.vcf:q}
+        fi
         rm -f $IDS
         """
 
@@ -160,20 +165,7 @@ rule compare_native:
         python3 {params.script} --sample {SAMPLE} --tools {params.tools} \\
             --source {input.source} --native {input.native} \\
             --tool-vcf {params.tool_vcfs} --rejected {params.rejected} --qc-rejected {params.qc} \\
-            --lifted-annotated {input.annotated} --refchanged-ids {input.ids} \\
-            --hg38-ref {input.hg38_ref} \\
+            --lifted-annotated {input.annotated} --refchanged-ids {input.ids} --hg38-ref {input.hg38_ref:q} \\
             --svdb {params.svdb} --raw-source {input.raw_source} --raw-native {input.raw_native} \\
             --chain {params.chain} --links {output.links} --metrics {output.metrics} {params.context_args}
-        """
-
-
-rule report_refchanged:
-    """Summarize Step 2 from existing links without repeating classification."""
-    input:
-        links = rules.compare_native.output.links
-    output:
-        report = f"{COMP_DIR}/{SAMPLE}.refchanged.tsv"
-    shell:
-        """
-        python3 /app/scripts/inspect_refchanged.py --links {input.links:q} --output {output.report:q}
         """
