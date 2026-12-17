@@ -1,34 +1,28 @@
 #!/usr/bin/env python3
 """Audit unmatched same-site INS against main-set lifted calls; no matching changes."""
-import argparse
-import bisect
-import csv
-import sys
+import argparse, bisect, csv, sys
 from collections import defaultdict
+from os.path import commonprefix
 from pathlib import Path
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'liftover'))
 from compare_native import kv_args, open_text, records, svlen_of
-
+COLS = ('tool native_id source_id chrom pos nat_svlen lift_svlen size_ratio d_svlen native_N lifted_N '
+        'seqsim repeat_start repeat_end period ref_copies motif delta_copies motif_remainder').split()
 
 def inserted(r):
-    """Remove shared VCF padding; symbolic and complex alleles are unassessed; retain N padding."""
+    """Strip shared VCF padding; symbolic/multi-allelic -> None; N kept as literal N."""
     ref, alt = r['ref'].upper(), r['alt'].upper()
     if alt.startswith('<') or ',' in alt:
         return None
-    while ref and alt and ref[0] == alt[0]:
-        ref, alt = ref[1:], alt[1:]
-    while ref and alt and ref[-1] == alt[-1]:
-        ref, alt = ref[:-1], alt[:-1]
-    return alt if not ref and alt else None
-
+    k = len(commonprefix([ref, alt])); ref, alt = ref[k:], alt[k:]
+    k = len(commonprefix([ref[::-1], alt[::-1]])); ref, alt = ref[:len(ref) - k], alt[:len(alt) - k]
+    return alt if alt and not ref else None
 
 def candidates(links, native, lifted):
-    """Use upstream main-set membership and unmatched labels; retain all same-site alternatives."""
+    """Yield output rows for unmatched native INS / main-set lifted INS at the same POS."""
+    import truvari
     allowed, unmatched = defaultdict(set), set()
-    for r in links:
-        if r['set'] != 'main':
-            continue
+    for r in (r for r in links if r['set'] == 'main'):
         if r['tool'] == 'union':
             if r['match_class'] == 'native_only' and r['nat_svtype'] == 'INS':
                 unmatched.add(r['native_id'])
@@ -39,66 +33,42 @@ def candidates(links, native, lifted):
         for r in calls:
             if r['info'].get('SVTYPE') == 'INS' and (r['id'], r['chrom'], r['pos']) in allowed[tool]:
                 sites[r['chrom'], r['pos']].append(r)
-        for nid in sorted(unmatched):
-            n = native[nid]
+        for n in (native[i] for i in sorted(unmatched)):
+            a, ns = svlen_of(n), inserted(n)
             for r in sites[n['chrom'], n['pos']]:
-                a, b = svlen_of(n), svlen_of(r)
+                b, rs = svlen_of(r), inserted(r)
                 if a and b and 0.7 <= min(a, b) / max(a, b) <= 0.9:
-                    yield tool, n, r
-
+                    yield [tool, n['id'], r['id'], n['chrom'], n['pos'], a, b, min(a, b) / max(a, b), b - a,
+                           ns.count('N') if ns else '.', rs.count('N') if rs else '.',
+                           truvari.seqsim(ns, rs) if ns and rs else '.']
 
 def repeats(path, sites):
-    """UCSC simpleRepeat table (0-based half-open); retain every overlapping repeat."""
-    hits = defaultdict(list)
-    positions = {chrom: sorted(pos) for chrom, pos in sites.items()}
+    """UCSC simpleRepeat (0-based half-open): keep every repeat with start <= POS-1 < end."""
+    hits, pos = defaultdict(list), {c: sorted(p) for c, p in sites.items()}
     with open_text(path) as fh:
-        for line in fh:
-            if line.startswith('#'):
-                continue
-            p = line.rstrip().split('\t')
-            chrom, start, end = p[1], int(p[2]), int(p[3])
-            points = positions.get(chrom, [])
-            # VCF POS is 1-based: start <= POS-1 < end.
-            for pos in points[bisect.bisect_right(points, start):bisect.bisect_right(points, end)]:
-                hits[chrom, pos].append((start, end, int(p[5]), p[6], p[16]))
+        for p in csv.reader(fh, delimiter='\t'):
+            pts = pos.get(p[1], [])
+            for x in pts[bisect.bisect_right(pts, int(p[2])):bisect.bisect_right(pts, int(p[3]))]:
+                hits[p[1], x].append((int(p[2]), int(p[3]), int(p[5]), p[6], p[16]))
     return hits
 
-
-def main():
+if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--links', required=True)
-    p.add_argument('--native', required=True)
+    for a in 'links native repeats output'.split():
+        p.add_argument('--' + a, required=True)
     p.add_argument('--tool-vcf', nargs='+', required=True, help='tool=normalized.vcf.gz')
-    p.add_argument('--repeats', required=True, help='hg38 UCSC simpleRepeat.txt.gz')
-    p.add_argument('--output', required=True)
     args = p.parse_args()
-    import truvari  # pinned in the pipeline image
     native = {r['id']: r for r in records(args.native)}
     lifted = {t: records(f) for t, f in kv_args(args.tool_vcf).items()}
     with open_text(args.links) as fh:
-        pairs = list(candidates(csv.DictReader(fh, delimiter='\t'), native, lifted))
+        rows = list(candidates(csv.DictReader(fh, delimiter='\t'), native, lifted))
     sites = defaultdict(set)
-    for _, n, _ in pairs:
-        sites[n['chrom']].add(n['pos'])
+    for r in rows:
+        sites[r[3]].add(r[4])
     catalog = repeats(args.repeats, sites)
-    columns = 'tool native_id source_id chrom pos nat_svlen lift_svlen size_ratio d_svlen native_N lifted_N seqsim repeat_start repeat_end period ref_copies motif delta_copies motif_remainder'.split()
-    with open(args.output, 'w') as fh:
-        out = csv.writer(fh, delimiter='\t')
-        out.writerow(columns)
-        for tool, n, r in pairs:
-            a, b = svlen_of(n), svlen_of(r)
-            ns, rs = inserted(n), inserted(r)
-            sim = truvari.seqsim(ns, rs) if ns and rs else '.'
-            base = [tool, n['id'], r['id'], n['chrom'], n['pos'], a, b,
-                    min(a, b) / max(a, b), b - a,
-                    ns.count('N') if ns else '.', rs.count('N') if rs else '.', sim]
-            for start, end, period, copies, motif in catalog.get((n['chrom'], n['pos']), []):
-                out.writerow(base + [start, end, period, copies, motif,
-                                     (b - a) / period, abs(b - a) % period])
-            if not catalog.get((n['chrom'], n['pos'])):
-                out.writerow(base + ['.'] * 7)
-    print(f'{len(pairs)} tool-pairs; {len({n["id"] for _, n, _ in pairs})} native calls', file=sys.stderr)
-
-
-if __name__ == '__main__':
-    main()
+    with open(args.output, 'w', newline='') as fh:
+        out = csv.writer(fh, delimiter='\t'); out.writerow(COLS)
+        for r in rows:
+            for h in catalog.get((r[3], r[4])) or [None]:
+                out.writerow(r + ([*h, r[8] / h[2], abs(r[8]) % h[2]] if h else ['.'] * 7))
+    print(f'{len(rows)} tool-pairs; {len({r[1] for r in rows})} native calls', file=sys.stderr)
