@@ -1,4 +1,4 @@
-"""Step 3: boundaries, sequence padding, and upstream main-set membership."""
+"""Tests for insertion sequences, repeat boundaries and candidate selection."""
 import tempfile
 import unittest
 from scripts.insertion_pairs import COLS, candidates, inserted, repeats
@@ -29,11 +29,11 @@ class InsertionPairsTest(unittest.TestCase):
                    match_class='native_only', nat_svtype='INS', native_id='n')
         placed = dict(row, source_id='s', lift_chrom='chr1', lift_pos='10', match_class='matched')
         n = call()
-        # 10% and 30% differences included; refchanged and shifted calls excluded.
+        # Include the 10% and 30% limits. Exclude REF-changed and shifted calls.
         calls = [call('s', alt='A' * 91), call('s', alt='A' * 71), call('s', pos=11), call('excluded')]
         union = dict(row, tool='union')
         result = list(candidates([union, row, placed, dict(placed, set='refchanged', source_id='excluded')], {'n': n}, {'t': calls}))
         result = [dict(zip(COLS, r)) for r in result]
         self.assertEqual([r['lift_svlen'] for r in result], [90, 70])
-        # A per-tool miss already matched in union is outside step 3.
+        # Exclude calls that another tool has already matched.
         self.assertEqual(list(candidates([row, placed], {'n': n}, {'t': calls})), [])
