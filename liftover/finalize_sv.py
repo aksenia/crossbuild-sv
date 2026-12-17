@@ -167,6 +167,7 @@ class ChainIndex:
                     if fields[4] != '+':
                         continue
                     chain = Chain(int(fields[1]), fields[7], int(fields[8]), fields[9])
+                    chain.id = fields[12]
                     s, t = int(fields[5]), int(fields[10])
                     self.by_source.setdefault(bare_contig(fields[2]), []).append(chain)
                     continue
