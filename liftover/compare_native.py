@@ -617,10 +617,10 @@ def offset_metrics(rs, matched):
     return m
 
 
-def comparison_metrics(rows):
+def comparison_metrics(rows, strata_fn=strata):
     groups = defaultdict(list)
     for r in rows:
-        for s in strata(r):
+        for s in strata_fn(r):
             groups[(r['tool'], r['set'], s)].append(r)
     out = []
     for (tool, set_, stratum), rs in sorted(groups.items()):
