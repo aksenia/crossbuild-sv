@@ -80,7 +80,7 @@ One row per (tool, set, link). `.` = not applicable / missing.
 | `n_placements` | distinct CHROM/POS/END placements of this source ID across tools |
 | `tools_rejected` | `tool:reason` for tools that did not lift it; reason is the tool's own (CrossMap `Fail(...)`, bcftools/Picard FILTER, transanno `FAILED_REASON`) or `qc:<reason>` from `finalize_sv.py` |
 | `lift_CUPs`, `lift_DISCREPs` | hg38 region flags at the lifted placement |
-| `HG38_REF` | Approach C classification for REF-changed source IDs (`swap`, `third_allele`, or `undetermined`); `.` for other rows |
+| `HG38_REF` | Shared classification from raw tool placements for REF-changed source IDs (`swap`, `third_allele`, or `undetermined`); `.` for other rows |
 | `exact` | 1 if same chrom and `d_pos == d_end == 0` |
 | `d_pos`, `d_end` | lifted − native POS / END (same chrom only) |
 | `d_svlen` | `lift_svlen − nat_svlen` |
@@ -165,10 +165,8 @@ with genomic context, `context=<label>` (assessed rows only).
 | `native_only_near_offset_<bin>`, `lifted_only_near_offset_<bin>` | `near_same_type` calls by `nearest_dist`, bins `0` to `101-1k` |
 
 For `set=refchanged`, `lifted_only_hg38_ref_matches_sample` counts unique
-lifted-only source IDs classified as `HG38_REF=swap` whose source genotype is
-`1/1` or `1|1`. For these biallelic calls, the hg38 reference carries
-the source alternate allele, so a native variant call is not expected. This
-reason takes precedence over the generic unmatched-call explanations.
+lifted-only source IDs with a swap to source ALT 1 and source GT `1/1` or
+`1|1`. Both copies then match hg38 REF, including at multiallelic loci.
 
 Large offsets: SVDB links only close, similar calls (DEL/DUP: 0.8 overlap;
 INS: within 25 bp, SVLEN ratio 0.9, similar sequence with the `sample`
@@ -221,57 +219,22 @@ python3 liftover/aggregate.py --output cohort.metrics.tsv runs/*/comparison/*.me
 
 ## Step 2 REF-changed outputs
 
-The existing `classify_refchanged` rule writes one
-`liftover/merged/<sample>.HG38_REF.tsv` classification per source ID.
-It uses each tool's finalized hg38 placement and existing `LIFT_STRAND`;
-source alleles are reverse complemented only for `-` lifts. Exact allele
-strings are compared to the hg38 FASTA at that placement, without flanks,
-realignment or another chain lookup. The lifted REF must match FASTA.
-A source ALT equal to the hg38 allele gives `swap`; neither source allele
-equal gives `third_allele`. Source REF matches, symbolic or ambiguous
-source alleles, missing strand, absent retained placements, REF mismatches,
-and disagreement between placements give `undetermined`. Exact sequence
-comparison can leave normalized representations undetermined; no heuristic
-resolves them. Tool flags do not decide the label.
+`classify_refchanged` compares raw lifted REF and ALT with hg38 at each
+tool’s own placement, including placements later rejected by finalization.
+It reuses the validated hg38 sequence and `LIFT_STRAND` at the same site
+when available. An uncovered sequence span is fetched from hg38 FASTA,
+and a missing strand is resolved with the tool’s existing chain.
+Exact reciprocal alleles may differ in shared VCF padding. A short anchor
+alone is ambiguous.
 
-The same pass also writes:
+The files under `liftover/merged/` share the prefix `<sample>.HG38_REF`.
+The main TSV holds the label and matching source ALT index. The disagreement TSV records conflicting placements and their evidence.
+The flags TSV cross-checks bcftools and transanno once per ID and tool.
+The GT TSV crosses the three labels with source `0/1` and `1/1` and
+accounts for other genotypes separately. The `undetermined` row’s
+`ambiguous_padding_placements` counts raw tool placements where
+padding or anchoring prevented a swap classification.
 
-- `HG38_REF.placements.tsv`: per-placement FASTA evidence, REF/ALT matches,
-  source GT, strand, label and reason; IDs without retained placements are
-  explicitly listed.
-- `HG38_REF.disagreements.tsv`: all placements for IDs whose labels differ;
-  these IDs retain `undetermined` until reviewed.
-- `HG38_REF.flags.tsv`: one-time cross-check of the common FASTA label
-  against raw bcftools `SWAP` and transanno `REF_CHANGED` values. Counts
-  are unique source IDs per tool, including missing raw records.
-- `HG38_REF.gt.tsv`: three labels by source `0/1` and `1/1` (phased GTs
-  included). `other_GT` accounts for all remaining genotypes, whose actual
-  values remain in the placement evidence.
-
-These filenames have the same `<sample>.` prefix as `HG38_REF.tsv`.
-Comparison reuses the saved labels in links and `HG38_REF=<label>` metric
-strata. `comparison/<sample>.refchanged.tsv` summarizes those saved links
-by tool, label and source GT: matched, lifted-only, expected absence on
-hg38, and remaining lifted-only IDs. Counts exclude a source ID from
-lifted-only if any placement is matched. This separates the change in
-unmatched explanations without changing the original precision denominator
-or rerunning classification. No SVTYPE changes are made.
-
-For an existing server run, request `comparison/<sample>.refchanged.tsv`
-with the run's usual Snakemake command/configuration. Its dependencies
-reuse existing liftover and SVDB outputs and generate classification,
-comparison outputs and the summary as needed. `inspect_refchanged.py`
-can also summarize already updated links directly:
-
-```sh
-python3 scripts/inspect_refchanged.py \
-  --links <run>/comparison/<sample>.links.tsv.gz \
-  --output <run>/comparison/<sample>.refchanged.tsv
-```
-
-Verification and numerical results are pending the server run.
-
-The Step 2 scripts reuse `compare_native.py`'s VCF reader, genotype
-normalization and keyed arguments, `merge_tools.py`'s REF-changed ID loader,
-and the existing `pysam.FastaFile` dependency. They do not implement a
-separate FASTA index reader or collect unused VCF header diagnostics.
+Merge and per-tool comparison records carry `INFO/HG38_REF`.
+In `metrics.tsv`, use `tool=union`, `set=refchanged` and `stratum=all`
+for the overall expected-absence and remaining lifted-only counts.
