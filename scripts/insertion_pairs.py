@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit unmatched same-site INS against main-set lifted calls; no matching changes."""
+"""Compare unmatched native and lifted insertions at the same hg38 position."""
 import argparse, bisect, csv, sys
 from collections import defaultdict
 from os.path import commonprefix
@@ -10,7 +10,7 @@ COLS = ('tool native_id source_id chrom pos nat_svlen lift_svlen size_ratio d_sv
         'seqsim repeat_start repeat_end period ref_copies motif delta_copies motif_remainder').split()
 
 def inserted(r):
-    """Strip shared VCF padding; symbolic/multi-allelic -> None; N kept as literal N."""
+    """Extract the inserted sequence. Symbolic, multiallelic and complex alleles return None."""
     ref, alt = r['ref'].upper(), r['alt'].upper()
     if alt.startswith('<') or ',' in alt:
         return None
@@ -19,7 +19,7 @@ def inserted(r):
     return alt if alt and not ref else None
 
 def candidates(links, native, lifted):
-    """Yield output rows for unmatched native INS / main-set lifted INS at the same POS."""
+    """Compare unmatched native insertions with same-site lifted insertions in the main set."""
     import truvari
     allowed, unmatched = defaultdict(set), set()
     for r in (r for r in links if r['set'] == 'main'):
@@ -43,7 +43,7 @@ def candidates(links, native, lifted):
                            truvari.seqsim(ns, rs) if ns and rs else '.']
 
 def repeats(path, sites):
-    """UCSC simpleRepeat (0-based half-open): keep every repeat with start <= POS-1 < end."""
+    """Find UCSC repeats containing the VCF anchor, where start <= POS-1 < end."""
     hits, pos = defaultdict(list), {c: sorted(p) for c, p in sites.items()}
     with open_text(path) as fh:
         for p in csv.reader(fh, delimiter='\t'):
