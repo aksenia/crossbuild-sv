@@ -1,7 +1,7 @@
 """Step 3: boundaries, sequence padding, and upstream main-set membership."""
 import tempfile
 import unittest
-from scripts.insertion_pairs import candidates, inserted, repeats
+from scripts.insertion_pairs import COLS, candidates, inserted, repeats
 
 
 def call(id='n', pos=10, alt='A' * 101):
@@ -33,6 +33,7 @@ class InsertionPairsTest(unittest.TestCase):
         calls = [call('s', alt='A' * 91), call('s', alt='A' * 71), call('s', pos=11), call('excluded')]
         union = dict(row, tool='union')
         result = list(candidates([union, row, placed, dict(placed, set='refchanged', source_id='excluded')], {'n': n}, {'t': calls}))
-        self.assertEqual([len(r['alt']) for _, _, r in result], [91, 71])
+        result = [dict(zip(COLS, r)) for r in result]
+        self.assertEqual([r['lift_svlen'] for r in result], [90, 70])
         # A per-tool miss already matched in union is outside step 3.
         self.assertEqual(list(candidates([row, placed], {'n': n}, {'t': calls})), [])
