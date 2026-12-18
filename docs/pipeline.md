@@ -184,3 +184,47 @@ about 2–3 minutes on 8 cores.
 | `MULTIMAP`, `REF_CHANGED` | Carried from transanno |
 | `REFCHANGED_BY` | refchanged set: tools that flagged the ID |
 | `CUPs` / `DISCREPs` | hg38 region overlap flags (`CENTEL`, `SEGDUP` are on the hg19 source only) |
+
+## Chain context
+
+The chain-context step relates discordance between native and lifted
+calls to local assembly differences ([plan.md](plan.md#step-5-chain-context),
+Step 5). It adds distances to chain gaps and block edges, chain scores,
+orientation, net level, and overlap with hg38 fix-patch or ALT placements
+to the comparison links. It runs after comparison, separately from the
+Snakefile.
+
+The script needs an hg38→hg19 UCSC chain, a net built from the same chain
+with matching chain IDs, and an indexed hg38 fix/ALT placement BED.
+
+Build the net with UCSC `chainSort` and `chainNet`:
+
+```bash
+chainSort hg38ToHg19.over.chain.gz hg38ToHg19.sorted.chain
+chainNet -minScore=0 -minSpace=1 hg38ToHg19.sorted.chain \
+    hg38.chrom.sizes hg19.chrom.sizes hg38ToHg19.net hg19ToHg38.net
+```
+
+The placement BED contains columns 2–5 of the UCSC hg38 `altLocations`
+and `fixLocations` tables (`chrom, chromStart, chromEnd, name`). Pool and
+sort these intervals, then BGZF-compress and tabix-index the BED. The
+coordinates are already 0-based, half-open and refer to placements on the
+primary hg38 contigs.
+
+Run the annotation on the comparison outputs:
+
+```bash
+python3 liftover/chain_context.py \
+    --links comparison/HG002.links.tsv.gz \
+    --metrics comparison/HG002.metrics.tsv \
+    --chain /ref/hg38ToHg19.over.chain.gz \
+    --net /ref/hg38ToHg19.net \
+    --fix-alt-bed /ref/hg38.fix_alt.bed.gz \
+    --output comparison/HG002.chain.links.tsv.gz \
+    --output-metrics comparison/HG002.chain.metrics.tsv
+```
+
+Use output paths that differ from the inputs. The script preserves the
+existing link columns and metrics, adds native and lifted chain
+annotations, and appends chain strata to the metrics table. The resulting
+metrics can be pooled with `liftover/aggregate.py`.
