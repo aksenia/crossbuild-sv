@@ -46,7 +46,7 @@ def run_compare(out_dir, sample='S'):
         '--rejected', *(f'{t}={f(t + ".rejected.vcf")}' for t in TOOLS),
         '--qc-rejected', *(f'{t}={f(t + ".qc_rejected.vcf")}' for t in TOOLS),
         '--lifted-annotated', f('lifted.merged.vcf'), f('lifted.refchanged.vcf'),
-        '--refchanged-ids', f('refchanged_ids.tsv'),
+        '--refchanged-ids', f('refchanged_ids.tsv'), '--hg38-ref', f('HG38_REF.tsv'),
         '--svdb', *(f'{t}:{s}={f(f"svdb.{t}.{s}.vcf")}' for t in TOOLS for s in cn.SETS),
         '--raw-source', f('source.vcf'), '--raw-native', f('native.vcf'), '--chain', chain,
         '--links', links, '--metrics', metrics], check=True, capture_output=True)
@@ -102,6 +102,12 @@ class CompareNativeTest(unittest.TestCase):
         self.assertEqual(self.rows('bcftools', 'refchanged', match_class='native_only'), [])
         self.assertEqual({r['lift_strand'] for r in self.rows('union', source_id='14_20744596_DEL_20744654')}, {'-'})
         self.assertEqual(self.rows('bcftools', match_class='native_only')[0]['lift_strand'], '.')
+
+    def test_expected_absence(self):
+        for tool in ('bcftools', 'union'):
+            rows = self.rows(tool, 'refchanged', source_id='14_22629738_INS_22629738')
+            self.assertEqual({(r['HG38_REF'], r['diff_reason']) for r in rows}, {('swap', cn.HG38_REF_MATCH_REASON)})
+            self.assertEqual(self.metrics[tool, 'refchanged', 'all', 'lifted_only_hg38_ref_matches_sample'], '1')
 
     def test_union(self):
         # DUP: Picard has it native_only, bcftools matched -> union matched only
@@ -163,6 +169,7 @@ class CompareNativeTest(unittest.TestCase):
         self.assertNotIn(('bcftools', 'refchanged', 'all', 'recall'), m)
         self.assertNotIn(('bcftools', 'refchanged', 'all', 'native_only_none'), m)
         self.assertNotIn(('bcftools', 'main', 'strand=+', 'recall'), m)
+        self.assertNotIn(('bcftools', 'main', 'all', 'lifted_only_hg38_ref_matches_sample'), m)
 
 
 if __name__ == '__main__':

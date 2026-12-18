@@ -4,6 +4,8 @@ RESULTS_DIR  = config['results_dir']
 SAMPLE       = config['sample']
 LIFTOVER_DIR = os.path.join(RESULTS_DIR, 'liftover')
 TOOLS        = config.get('liftover_tools', ['crossmap', 'bcftools', 'picard', 'transanno'])
+_TOOL_CHAINS = {tool: config["ref"]["transanno_chain" if tool == "transanno" else "liftover_chain"]
+                for tool in TOOLS}
 
 # Build SVTYPE include-filter expression for bcftools
 _SV_TYPES    = config.get('sv_types', ['DEL', 'DUP', 'INS', 'INV'])
@@ -262,7 +264,7 @@ rule normalize_liftover:
         tool = "|".join(TOOLS)
     params:
         fasta  = config["ref"]["hg38_fasta"],
-        chain  = lambda w: config["ref"]["transanno_chain" if w.tool == "transanno" else "liftover_chain"],
+        chain  = lambda w: _TOOL_CHAINS[w.tool],
         tmp    = f"{LIFTOVER_DIR}/{{tool}}/{SAMPLE}.hg38.norm.tmp.vcf",
         script = f"{SCRIPTS}/finalize_sv.py"
     shell:
@@ -307,6 +309,25 @@ rule refchanged_ids:
         done | sort -u > {output.ids}
         """
 
+rule classify_refchanged:
+    input:
+        ids = rules.refchanged_ids.output.ids,
+        source = rules.prep_source_vcf.output.vcf,
+        raw = expand(f"{LIFTOVER_DIR}/{{tool}}/{SAMPLE}.hg38.raw.vcf.gz", tool=TOOLS),
+        lifted = expand(f"{LIFTOVER_DIR}/{{tool}}/{SAMPLE}.hg38.vcf.gz", tool=TOOLS),
+        fasta = config["ref"]["hg38_fasta"],
+        fai = config["ref"]["hg38_fasta"] + ".fai",
+        chains = list(dict.fromkeys(_TOOL_CHAINS.values()))
+    output:
+        classifications = f"{LIFTOVER_DIR}/merged/{SAMPLE}.HG38_REF.tsv",
+        flags = f"{LIFTOVER_DIR}/merged/{SAMPLE}.HG38_REF.flags.tsv",
+        gt = f"{LIFTOVER_DIR}/merged/{SAMPLE}.HG38_REF.gt.tsv",
+        disagreements = f"{LIFTOVER_DIR}/merged/{SAMPLE}.HG38_REF.disagreements.tsv"
+    params:
+        chains = _TOOL_CHAINS
+    script:
+        "../../liftover/classify_refchanged.py"
+
 # ─── 9. Merge all normalized VCFs into one hg38 VCF ─────────────────────────
 rule merge_liftovers:
     """
@@ -319,7 +340,8 @@ rule merge_liftovers:
     input:
         vcfs = expand(f"{LIFTOVER_DIR}/{{tool}}/{SAMPLE}.hg38.vcf.gz", tool=TOOLS),
         tbis = expand(f"{LIFTOVER_DIR}/{{tool}}/{SAMPLE}.hg38.vcf.gz.tbi", tool=TOOLS),
-        ids  = rules.refchanged_ids.output.ids
+        ids  = rules.refchanged_ids.output.ids,
+        hg38_ref = rules.classify_refchanged.output.classifications
     output:
         vcf    = f"{LIFTOVER_DIR}/merged/{SAMPLE}.merged.hg38.vcf.gz",
         tbi    = f"{LIFTOVER_DIR}/merged/{SAMPLE}.merged.hg38.vcf.gz.tbi",
@@ -337,7 +359,7 @@ rule merge_liftovers:
         bcftools concat --allow-overlaps {input.vcfs} \
             | bcftools sort \
             | python3 {params.script} $PICARD_FLAG \
-                --refchanged-ids {input.ids} --refchanged-out {params.rc_tmp} \
+                --refchanged-ids {input.ids} --refchanged-out {params.rc_tmp} --hg38-ref {input.hg38_ref:q} \
             | bgzip > {output.vcf}
         tabix -f {output.vcf}
         bgzip -c {params.rc_tmp} > {output.rc_vcf}

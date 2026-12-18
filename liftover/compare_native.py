@@ -27,6 +27,7 @@ import re
 import statistics
 from collections import Counter, defaultdict
 
+from merge_tools import load_refchanged, read_hg38_ref
 from finalize_sv import ChainIndex, bare_contig   # sibling script
 
 SRC_FLAGS = ('CUPs', 'DISCREPs', 'CENTEL', 'SEGDUP')
@@ -39,8 +40,9 @@ NA = '.'
 # Unmatched calls: what the other build has within NEAR_WINDOW bp, first
 # matching reason wins (see OtherBuild.explain).
 NEAR_WINDOW = 1000
-REASONS = ('near_same_type', 'filtered_other_build', 'other_type_other_build',
-           'no_hg19_sequence', 'none')
+HG38_REF_MATCH_REASON = 'hg38_ref_matches_sample'
+REASONS = (HG38_REF_MATCH_REASON, 'near_same_type', 'filtered_other_build',
+           'other_type_other_build', 'no_hg19_sequence', 'none')
 OFFSET_BINS = [(0, '0'), (10, '1-10'), (100, '11-100'), (1000, '101-1k'), (float('inf'), '>1k')]
 
 COLUMNS = [
@@ -51,6 +53,7 @@ COLUMNS = [
     *(f'src_{f}' for f in SRC_FLAGS),
     'lift_chrom', 'lift_pos', 'lift_end', 'lift_svlen', 'tools_same_placement',
     'n_tools_lifted', 'n_placements', 'tools_rejected', *(f'lift_{f}' for f in HG38_FLAGS),
+    'HG38_REF',
     'exact', 'd_pos', 'd_end', 'd_svlen', 'recip_overlap', 'within_ci',
     'chrom_match', 'svtype_match', 'gt_match', 'closest_tool',
     'diff_reason', 'nearest_dist', 'nearest_size_ratio',
@@ -318,6 +321,7 @@ class Builder:
                 self.context_priorities = {r['flag']: int(r['priority'])
                                            for r in csv.DictReader(handle, delimiter='\t')}
         regions = load_context_intervals(a.context_bed) if a.context_bed else {}
+        self.hg38_ref = read_hg38_ref(a.hg38_ref) if a.hg38_ref else {}
         self.src = {r['id']: r for r in records(a.source)}
         self.nat = {r['id']: r for r in records(a.native)}
         self.placements, self.svlens = load_placements(kv_args(a.tool_vcf))
@@ -377,6 +381,8 @@ class Builder:
 
         if lifted:
             sid, chrom, pos, *end = lifted
+            if set_ == 'refchanged':
+                row['HG38_REF'], source_alt_index = self.hg38_ref.get(sid, (NA, NA))
             src = self.src.get(sid)
             if src:
                 sf = flags(src, SRC_FLAGS)
@@ -431,7 +437,11 @@ class Builder:
                 why = ('no_hg19_sequence', NA, NA)
         elif cls == 'lifted_only':
             svlen = row['lift_svlen'] if row['lift_svlen'] != NA else row['src_svlen']
-            why = self.hg38.explain(row['lift_chrom'], row['lift_pos'], row['src_svtype'], svlen)
+            if (set_ == 'refchanged' and row['HG38_REF'] == 'swap'
+                    and source_alt_index == '1' and norm_gt(row['src_gt']) == '1/1'):
+                why = (HG38_REF_MATCH_REASON, NA, NA)
+            else:
+                why = self.hg38.explain(row['lift_chrom'], row['lift_pos'], row['src_svtype'], svlen)
         if cls != 'matched':
             row.update(zip(('diff_reason', 'nearest_dist', 'nearest_size_ratio'), why))
         row['context'] = row['native_context'] if nat else row['lifted_context']
@@ -609,7 +619,7 @@ def offset_metrics(rs, matched):
                 per_id[r[key]] = min(per_id.get(r[key], why), why)
         reasons = Counter(REASONS[i] for i, _ in per_id.values())
         for reason in REASONS:
-            if cls == 'native_only' or reason != 'no_hg19_sequence':
+            if reason != ('no_hg19_sequence' if cls == 'lifted_only' else HG38_REF_MATCH_REASON):
                 m[f'{cls}_{reason}'] = reasons[reason]
         near = Counter(offset_bin(d) for i, d in per_id.values() if REASONS[i] == 'near_same_type')
         for _, label in OFFSET_BINS[:-1]:   # nothing beyond NEAR_WINDOW
@@ -623,6 +633,7 @@ def comparison_metrics(rows):
         for s in strata(r):
             groups[(r['tool'], r['set'], s)].append(r)
     out = []
+    expected = f'lifted_only_{HG38_REF_MATCH_REASON}'
     for (tool, set_, stratum), rs in sorted(groups.items()):
         matched = [r for r in rs if r['match_class'] == 'matched']
         ids = lambda cls: {r['source_id'] for r in rs if r['match_class'] in cls}
@@ -650,6 +661,10 @@ def comparison_metrics(rows):
         m['gt_match_rate'] = rate(m['gt_match_ids'], m['matched_ids'])
         m.update({k: v for k, v in offset_metrics(rs, matched).items()
                   if not (no_native and k.startswith('native_only'))})
+        if set_ == 'refchanged':
+            m['remaining_lifted_only_ids'] = m['lifted_only_ids'] - m[expected]
+        else:
+            del m[expected]
         for d in ('d_pos', 'd_end'):
             vals = [abs(r[d]) for r in matched if r[d] != NA]
             m[f'median_abs_{d}'] = statistics.median(vals) if vals else NA
@@ -699,6 +714,7 @@ def main():
     p.add_argument('--qc-rejected', nargs='+', required=True, metavar='TOOL=VCF')
     p.add_argument('--lifted-annotated', nargs='+', required=True, help='annotated merged hg38 VCFs')
     p.add_argument('--refchanged-ids', required=True)
+    p.add_argument('--hg38-ref', help='shared classifications with the matching source ALT index')
     p.add_argument('--svdb', nargs='+', required=True, metavar='TOOL:SET=VCF')
     p.add_argument('--raw-source', required=True, help='unfiltered hg19 input VCF (diff_reason)')
     p.add_argument('--raw-native', required=True, help='unfiltered native hg38 VCF (diff_reason)')
@@ -725,12 +741,7 @@ def main():
             sizes = {r['context']: int(r['bp']) for r in csv.DictReader(handle, delimiter='\t')}
         total = sum(sizes.values())
         genome_fractions = {label: bp / total for label, bp in sizes.items()}
-    refchanged = defaultdict(set)
-    with open(a.refchanged_ids) as fh:
-        for line in fh:
-            sid, tool = line.split()
-            refchanged[sid].add(tool)
-
+    refchanged = load_refchanged(a.refchanged_ids)
     rows = []
     for key, path in kv_args(a.svdb).items():
         tool, set_ = key.split(':')

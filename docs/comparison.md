@@ -80,6 +80,7 @@ One row per (tool, set, link). `.` = not applicable / missing.
 | `n_placements` | distinct CHROM/POS/END placements of this source ID across tools |
 | `tools_rejected` | `tool:reason` for tools that did not lift it; reason is the tool's own (CrossMap `Fail(...)`, bcftools/Picard FILTER, transanno `FAILED_REASON`) or `qc:<reason>` from `finalize_sv.py` |
 | `lift_CUPs`, `lift_DISCREPs` | hg38 region flags at the lifted placement |
+| `HG38_REF` | Shared classification from raw tool placements for REF-changed source IDs (`swap`, `third_allele`, or `undetermined`); `.` for other rows |
 | `exact` | 1 if same chrom and `d_pos == d_end == 0` |
 | `d_pos`, `d_end` | lifted − native POS / END (same chrom only) |
 | `d_svlen` | `lift_svlen − nat_svlen` |
@@ -163,6 +164,10 @@ with genomic context, `context=<label>` (assessed rows only).
 | `lifted_only_<reason>` | lifted-only IDs by `diff_reason` (first in table order if placements differ). Sums to `lifted_only_ids` |
 | `native_only_near_offset_<bin>`, `lifted_only_near_offset_<bin>` | `near_same_type` calls by `nearest_dist`, bins `0` to `101-1k` |
 
+For `set=refchanged`, `lifted_only_hg38_ref_matches_sample` counts unique
+lifted-only source IDs with a swap to source ALT 1 and source GT `1/1` or
+`1|1`. Both copies then match hg38 REF, including at multiallelic loci.
+
 Large offsets: SVDB links only close, similar calls (DEL/DUP: 0.8 overlap;
 INS: within 25 bp, SVLEN ratio 0.9, similar sequence with the `sample`
 profile), so a shifted call is usually unmatched with `near_same_type`, not
@@ -210,3 +215,26 @@ python3 liftover/aggregate.py --output cohort.metrics.tsv runs/*/comparison/*.me
 - `median_abs_d_pos` / `median_abs_d_end` are the median of the per-sample
   medians.
 - A `sample_id` seen in two input files is an error (it would double count).
+
+
+## Step 2 REF-changed outputs
+
+`classify_refchanged` compares raw lifted REF and ALT with hg38 at each
+tool’s own placement, including placements later rejected by finalization.
+It reuses the validated hg38 sequence and `LIFT_STRAND` at the same site
+when available. An uncovered sequence span is fetched from hg38 FASTA,
+and a missing strand is resolved with the tool’s existing chain.
+Exact reciprocal alleles may differ in shared VCF padding. A short anchor
+alone is ambiguous.
+
+The files under `liftover/merged/` share the prefix `<sample>.HG38_REF`.
+The main TSV holds the label and matching source ALT index. The disagreement TSV records conflicting placements and their evidence.
+The flags TSV cross-checks bcftools and transanno once per ID and tool.
+The GT TSV crosses the three labels with source `0/1` and `1/1` and
+accounts for other genotypes separately. The `undetermined` row’s
+`ambiguous_padding_placements` counts raw tool placements where
+padding or anchoring prevented a swap classification.
+
+Merge and per-tool comparison records carry `INFO/HG38_REF`.
+In `metrics.tsv`, use `tool=union`, `set=refchanged` and `stratum=all`
+for the overall expected-absence and remaining lifted-only counts.
