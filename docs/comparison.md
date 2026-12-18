@@ -193,6 +193,50 @@ once, as matched if any of its rows is matched.
 Unmatched columns are `.` for `set=refchanged`, `side=native` (no
 native-only there); ratios are `.` for context `.` or a zero denominator.
 
+## Same-site insertion pairs
+
+`scripts/insertion_pairs.py` pairs native-only insertions from `tool=union`,
+`set=main` with main-set lifted insertions at the same hg38 CHROM/POS.
+The shorter insertion must be 70–90% of the longer insertion. The lifted
+insertion may already be matched to another native call.
+
+The output contains one row per tool, candidate pair and overlapping repeat
+annotation. Pairs without a repeat overlap are retained with `.` in the
+repeat columns.
+
+| Column | Meaning |
+|---|---|
+| `tool` | Tool that produced the lifted insertion |
+| `native_id`, `source_id` | Stamped native hg38 and source hg19 IDs |
+| `chrom`, `pos` | Shared hg38 chromosome and 1-based VCF position |
+| `nat_svlen`, `lift_svlen` | Native and lifted insertion lengths in bp |
+| `size_ratio` | Shorter insertion length / longer insertion length |
+| `d_svlen` | Lifted − native insertion length |
+| `native_N`, `lifted_N` | Number of N bases in each extracted insertion sequence; `.` if unavailable |
+| `seqsim` | Truvari sequence similarity after shared VCF padding is removed; `.` if either sequence is unavailable |
+| `repeat_start`, `repeat_end` | Repeat interval in 0-based, half-open hg38 coordinates |
+| `period` | Repeat-unit length in bp |
+| `ref_copies` | Repeat copy number in the reference genome |
+| `motif` | Repeat sequence from the catalog |
+| `delta_copies` | `d_svlen / period` |
+| `motif_remainder` | `abs(d_svlen) % period`; 0 means the length difference is a whole number of repeat units |
+
+Repeat overlap is assessed at the VCF anchor:
+`repeat_start <= POS−1 < repeat_end`. All overlapping annotations are
+retained. Reference copy number describes the reference genome, not the
+sample allele.
+
+Sequence similarity is calculated only when both insertions can be
+extracted from sequence-resolved alleles. Symbolic, multiallelic and
+complex alleles receive `.`. Sequences containing N bases are compared,
+but their similarity scores require caution.
+
+A candidate pair can appear under several tools or repeat annotations.
+For counts of distinct pairs, deduplicate by native ID, source ID and
+hg38 position. A whole-motif length difference alone does not establish
+that the calls represent the same allele. The analysis leaves
+`diff_reason=near_same_type` and the existing concordance metrics unchanged.
+
 ## Cohort metrics: `liftover/aggregate.py`
 
 Pools the per-sample `metrics.tsv` files into one table of the same long
