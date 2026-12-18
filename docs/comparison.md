@@ -193,6 +193,45 @@ once, as matched if any of its rows is matched.
 Unmatched columns are `.` for `set=refchanged`, `side=native` (no
 native-only there); ratios are `.` for context `.` or a zero denominator.
 
+## Chain context
+
+`liftover/chain_context.py` adds assembly-alignment context to native calls
+and lifted placements in the comparison links.
+
+The added columns use the prefix `nat_chain_` for native calls and
+`lift_chain_` for lifted placements:
+
+| Suffix | Meaning |
+|---|---|
+| `edge_dist` | Distance in bp to the nearest aligned block’s first or last base |
+| `gap_dist` | Distance in bp to the nearest chain gap; 0 inside a source gap, `.` if the selected chain has no gaps |
+| `score` | Selected chain’s score at POS |
+| `inverted` | 1 if the selected chain has reverse orientation, otherwise 0 |
+| `secondary` | Net level at POS: 0 for a top-level fill, 1 for a nested gap-filling alignment, `.` if unassessed |
+| `fix_alt` | 1 if the call overlaps an hg38 fix-patch or ALT placement, otherwise 0 |
+
+The script selects the highest-score chain with a block covering the
+breakpoint. If no block covers it, the innermost chain span is used.
+Distances use POS for INS and POS/END for DEL/DUP/INV, without widening by
+confidence intervals. Gaps on either assembly count; target-only gaps use
+the source junction. Fix/ALT overlap uses the call span.
+
+Missing calls or chain coverage give `.` for chain fields. These
+annotations describe the reverse assembly alignment, rather than the
+exact forward chain used by each liftover tool. `secondary` follows the
+net hierarchy, independently of chain-score rank.
+
+The metrics table gains `chain_edge_dist=<bin>`, `chain_gap_dist=<bin>`,
+`chain_inverted=0|1`, `chain_secondary=0|1` and `chain_fix_alt=0|1` strata.
+Distances use the existing bins: `0`, `1-10`, `11-100`, `101-1k`, `>1k`.
+Each row uses the native annotations when a native call is present,
+otherwise the lifted annotations. Unassessed values are excluded from
+that axis’s strata, and scores remain numeric columns in links.
+
+The script preserves the existing metrics and appends the new strata.
+Counts, rates and cohort pooling use the existing comparison and
+aggregation functions.
+
 ## Cohort metrics: `liftover/aggregate.py`
 
 Pools the per-sample `metrics.tsv` files into one table of the same long
