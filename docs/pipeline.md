@@ -219,3 +219,37 @@ optional and accepts plain or gzip-compressed files. Both configured
 files are comparison inputs and are recorded in `provenance.tsv`.
 Leave the reverse chain null to disable chain annotations.
 See [comparison.md](comparison.md#chain-context) for columns and strata.
+
+## Same-site insertions with different lengths
+
+This analysis tests whether unmatched native insertions and lifted
+insertions at the same hg38 position could represent repeat expansions
+assembled to different lengths ([plan.md](plan.md#step-3-same-site-insertions-with-different-length),
+Step 3). It compares insertion lengths and sequences and adds tandem-repeat
+annotations from the UCSC hg38 `simpleRepeat` catalog.
+
+Run `scripts/insertion_pairs.py` after comparison, using the prepared native
+VCF, normalized per-tool VCFs and comparison links. The script uses existing
+main-set membership and excludes REF-changed records. It requires Truvari,
+which is already installed in the pipeline image.
+
+```bash
+python3 scripts/insertion_pairs.py \
+    --links comparison/HG002.links.tsv.gz \
+    --native comparison/native/HG002.hg38.vcf.gz \
+    --tool-vcf \
+        crossmap=liftover/crossmap/HG002.hg38.vcf.gz \
+        bcftools=liftover/bcftools/HG002.hg38.vcf.gz \
+        picard=liftover/picard/HG002.hg38.vcf.gz \
+        transanno=liftover/transanno/HG002.hg38.vcf.gz \
+    --repeats /ref/simpleRepeat.txt.gz \
+    --output comparison/HG002.insertion_pairs.tsv
+```
+
+The repeat input is the UCSC hg38 `simpleRepeat` table, including its bin
+column, rather than a BED file. It can be plain text or gzip-compressed.
+Include the tools available in the run in `--tool-vcf`.
+
+The script writes a separate candidate-pair table. Existing links,
+matching thresholds and metrics remain unchanged. See
+[insertion_pairs.md](insertion_pairs.md) for the analysis results.
