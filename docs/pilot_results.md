@@ -387,6 +387,50 @@ The two orientations describe different chain selections. Reverse-chain
 orientation does not alter the strand used by liftover or the
 source-haplotype classification.
 
+## Step 3: Insertions with unknown length
+
+DRAGEN writes an insertion it could not assemble through as
+`LEFT_SVINSSEQ + NNNNN + RIGHT_SVINSSEQ`, without SVLEN. The five N bases
+stand for a middle of unknown length. ALT length is therefore not a valid
+insertion length, and these calls are excluded from the repeat-length and
+sequence-similarity analysis.
+
+The comparison was rerun on chromosomes 14, 21 and Y, then whole genome,
+using the existing normalized calls and SVDB links. Matching, coordinates,
+and concordance rates were unchanged. All 40 tests passed, including the
+new unknown-length tests.
+
+The whole-genome union contains 2,048 unknown-length native insertions and
+7,204 known-length insertions. Their match rates are 79.35% and 92.73%,
+respectively. The new reason explains 252 native-only calls: 248 previously
+labelled `near_same_type` and four labelled `filtered_other_build`.
+
+The revised union reason counts are below. Earlier tables in this document
+record the original `wg5` run.
+
+| Reason | Native-only | Lifted-only IDs |
+|---|---:|---:|
+| `ins_length_unknown` | 252 | 254 |
+| `near_same_type` | 264 | 186 |
+| `filtered_other_build` | 41 | 51 |
+| `other_type_other_build` | 134 | 95 |
+| `no_hg19_sequence` | 541 | — |
+| `none` | 464 | 375 |
+| **Total** | **1,696** | **961** |
+
+The known/known analysis considered main-set insertions within 25 bp and
+retained length ratios of 0.7–0.9. It found 18 distinct native/source pairs
+across 17 native calls. Sixteen pairs overlapped a tandem repeat, and nine
+had a whole-motif length difference for at least one annotation. Inserted
+sequences could be compared for twelve pairs; six of these also had a
+whole-motif difference. Counts collapse tools and repeat annotations by
+native ID and source ID.
+
+Unknown length explains most of the original same-site discrepancy.
+The remaining known-length pairs are candidates for repeat-length
+variation, but a whole-motif difference alone does not establish that
+both calls represent the same allele.
+
 ## Open points
 
 - No hg38 centromere flag yet; `no_hg19_sequence` is the proxy.
