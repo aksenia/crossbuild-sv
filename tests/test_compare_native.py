@@ -158,12 +158,17 @@ class CompareNativeTest(unittest.TestCase):
         self.assertTrue(all(r['diff_reason'] == '.' for r in self.links if r['match_class'] == 'matched'))
 
     def test_other_build(self):
-        ob = cn.OtherBuild([('chr1', 1000, 'PASS', 'BND', 0), ('chr1', 1500, 'MinQUAL', 'DEL', 100),
-                            ('chr1', 5000, 'PASS', 'DEL', 80)])
+        ob = cn.OtherBuild([('chr1', 1000, 'PASS', 'BND', 0, False), ('chr1', 1500, 'MinQUAL', 'DEL', 100, False),
+                            ('chr1', 5000, 'PASS', 'DEL', 80, False)])
         self.assertEqual(ob.explain('chr1', 1200, 'DEL', 100), ('filtered_other_build', '.', '.'))
         self.assertEqual(ob.explain('chr1', 1200, 'INS', 100), ('other_type_other_build', '.', '.'))
         self.assertEqual(ob.explain('chr1', 4500, 'DEL', 100), ('near_same_type', 500, 0.8))
         self.assertEqual(ob.explain('chr2', 1000, 'DEL', 100), ('none', '.', '.'))
+        ins = cn.OtherBuild([('chr1', 1000, 'PASS', 'INS', 80, False),
+                             ('chr1', 2000, 'PASS', 'INS', 80, True)])
+        self.assertEqual(ins.explain('chr1', 1025, 'INS', 100, True)[0], 'ins_length_unknown')
+        self.assertEqual(ins.explain('chr1', 1975, 'INS', 100)[0], 'ins_length_unknown')
+        self.assertEqual(ins.explain('chr1', 1974, 'INS', 100)[0], 'near_same_type')
 
     def test_metrics(self):
         m = self.metrics
