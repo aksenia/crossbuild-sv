@@ -268,23 +268,33 @@ their counts must not be added as distinct explained calls.
 
 ## Same-site insertion pairs
 
-## Insertion pairs with known lengths
-
-DRAGEN can write an insertion it could not assemble through as
-`LEFT_SVINSSEQ + NNNNN + RIGHT_SVINSSEQ`, without SVLEN. The unresolved
-middle has unknown length, so ALT length is not the insertion length.
-These calls receive `ins_length=unknown` and are excluded from length,
-motif and sequence-similarity comparisons. The `ins_length_unknown` reason
-applies only when another INS is present in the other build within 25 bp.
-It is checked before `near_same_type`.
-
-## Same-site insertion pairs
-
 `liftover/insertion_pairs.py` pairs known-length native-only insertions
 from `tool=union`, `set=main` with known-length main-set lifted insertions
 on the same hg38 chromosome within 25 bp. The shorter insertion must be
 70–90% of the longer insertion. The lifted insertion may already be
 matched to another native call.
+
+Run `liftover/insertion_pairs.py` after comparison, using the prepared native
+VCF, normalized per-tool VCFs and comparison links. The script uses existing
+main-set membership and excludes REF-changed records. It requires Truvari,
+which is already installed in the pipeline image.
+
+```bash
+python3 liftover/insertion_pairs.py \
+    --links comparison/HG002.links.tsv.gz \
+    --native comparison/native/HG002.hg38.vcf.gz \
+    --tool-vcf \
+        crossmap=liftover/crossmap/HG002.hg38.vcf.gz \
+        bcftools=liftover/bcftools/HG002.hg38.vcf.gz \
+        picard=liftover/picard/HG002.hg38.vcf.gz \
+        transanno=liftover/transanno/HG002.hg38.vcf.gz \
+    --repeats /ref/simpleRepeat.txt.gz \
+    --output comparison/HG002.insertion_pairs.tsv
+```
+
+The repeat input is the UCSC hg38 `simpleRepeat` table, including its bin
+column, rather than a BED file. It can be plain text or gzip-compressed.
+Include the tools available in the run in `--tool-vcf`.
 
 The output contains one row per tool, candidate pair and overlapping repeat
 annotation. Pairs without a repeat overlap are retained with `.` in the
@@ -323,6 +333,7 @@ For counts of distinct native/source pairs, deduplicate by native ID
 and source ID. A whole-motif length difference alone does not establish
 that the calls represent the same allele. The script writes a separate
 analysis table; existing matches and concordance metrics remain unchanged.
+Results are in [pilot_results.md](pilot_results.md#insertions-with-unknown-length).
 
 ## Cohort metrics: `liftover/aggregate.py`
 

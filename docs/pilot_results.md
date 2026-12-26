@@ -387,26 +387,36 @@ The two orientations describe different chain selections. Reverse-chain
 orientation does not alter the strand used by liftover or the
 source-haplotype classification.
 
-## Step 3: Insertions with unknown length
+## Insertions with unknown length
 
-DRAGEN writes an insertion it could not assemble through as
+DRAGEN can report an insertion it could not assemble through as
 `LEFT_SVINSSEQ + NNNNN + RIGHT_SVINSSEQ`, without SVLEN. The five N bases
-stand for a middle of unknown length. ALT length is therefore not a valid
-insertion length, and these calls are excluded from the repeat-length and
-sequence-similarity analysis.
+represent a middle of unknown length. ALT length is therefore not the
+insertion length, and these calls are excluded from length, motif and
+sequence-similarity comparisons.
 
-The comparison was rerun on chromosomes 14, 21 and Y, then whole genome,
-using the existing normalized calls and SVDB links. Matching, coordinates,
-and concordance rates were unchanged. All 40 tests passed, including the
-new unknown-length tests.
+The comparison assigns `diff_reason=ins_length_unknown` to an unmatched
+INS when another INS is present in the other build within 25 bp and
+either sequence ALT contains N. Without that nearby partner, the existing
+reason is retained.
 
-The whole-genome union contains 2,048 unknown-length native insertions and
-7,204 known-length insertions. Their match rates are 79.35% and 92.73%,
-respectively. The new reason explains 252 native-only calls: 248 previously
-labelled `near_same_type` and four labelled `filtered_other_build`.
+### Agreement by insertion length
 
-The revised union reason counts are below. Earlier tables in this document
-record the original `wg5` run.
+The whole-genome HG002 union contains 9,252 native insertions. Unknown-length
+insertions have a lower match rate than known-length insertions:
+
+| Native insertion length | Calls | Matched | Native-only | Recall |
+|---|---:|---:|---:|---:|
+| Known | 7,204 | 6,680 | 524 | 0.9273 |
+| Unknown | 2,048 | 1,625 | 423 | 0.7935 |
+
+The new reason explains 252 native-only calls: 248 previously labelled
+`near_same_type` and four labelled `filtered_other_build`.
+
+### Unmatched calls
+
+The revised whole-genome union counts below cover all SV types in the
+main set:
 
 | Reason | Native-only | Lifted-only IDs |
 |---|---:|---:|
@@ -418,18 +428,40 @@ record the original `wg5` run.
 | `none` | 464 | 375 |
 | **Total** | **1,696** | **961** |
 
-The known/known analysis considered main-set insertions within 25 bp and
-retained length ratios of 0.7–0.9. It found 18 distinct native/source pairs
-across 17 native calls. Sixteen pairs overlapped a tandem repeat, and nine
-had a whole-motif length difference for at least one annotation. Inserted
-sequences could be compared for twelve pairs; six of these also had a
-whole-motif difference. Counts collapse tools and repeat annotations by
-native ID and source ID.
+Matching, coordinates and concordance rates are unchanged. The new reason
+separates unknown-length insertions from the remaining discordance.
+
+### Repeat-length candidates
+
+The repeat analysis used known-length, main-set insertions within 25 bp,
+with the shorter insertion measuring 70–90% of the longer insertion.
+Unknown-length insertions and REF-changed records were excluded.
+
+| Result | Distinct native/source pairs |
+|---|---:|
+| Passed position and length filters | 18 |
+| Overlapped a tandem repeat | 16 |
+| Had a whole-motif length difference | 9 |
+| Had extractable sequences for similarity comparison | 12 |
+| Had both a whole-motif difference and a sequence comparison | 6 |
+
+The 18 pairs involve 17 native calls. Counts collapse tools and overlapping
+repeat annotations by native ID and source ID. Motif and reference copy
+number come from the UCSC hg38 `simpleRepeat` catalog; sequence similarity
+uses Truvari 5.3.0 after shared VCF padding is removed.
 
 Unknown length explains most of the original same-site discrepancy.
 The remaining known-length pairs are candidates for repeat-length
 variation, but a whole-motif difference alone does not establish that
-both calls represent the same allele.
+they represent the same allele. No additional repeat-specific
+`diff_reason` is assigned.
+
+### Validation
+
+The comparison and repeat analysis were run on chromosomes 14, 21 and Y,
+then whole genome, using the existing normalized calls and SVDB links.
+All 40 tests passed, including the unknown-length and boundary cases.
+Existing matching and concordance metrics were preserved.
 
 ## Open points
 
