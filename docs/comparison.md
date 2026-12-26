@@ -165,8 +165,10 @@ with genomic context, `context=<label>` (assessed rows only).
 | `native_only_near_offset_<bin>`, `lifted_only_near_offset_<bin>` | `near_same_type` calls by `nearest_dist`, bins `0` to `101-1k` |
 
 For `set=refchanged`, `lifted_only_hg38_ref_matches_sample` counts unique
-lifted-only source IDs with a swap to source ALT 1 and source GT `1/1` or
-`1|1`. Both copies then match hg38 REF, including at multiallelic loci.
+lifted-only source IDs classified as `swap`, whose homozygous source GT
+uses the matching ALT index (`1/1` or `1|1` for ALT1, `2/2` for ALT2).
+Both copies then match hg38 REF. Heterozygous source calls keep their
+existing discordance reason.
 
 Large offsets: SVDB links only close, similar calls (DEL/DUP: 0.8 overlap;
 INS: within 25 bp, SVLEN ratio 0.9, similar sequence with the `sample`
@@ -217,24 +219,50 @@ python3 liftover/aggregate.py --output cohort.metrics.tsv runs/*/comparison/*.me
 - A `sample_id` seen in two input files is an error (it would double count).
 
 
-## Step 2 REF-changed outputs
+## REF-changed outputs
 
-`classify_refchanged` compares raw lifted REF and ALT with hg38 at each
-tool’s own placement, including placements later rejected by finalization.
-It reuses the validated hg38 sequence and `LIFT_STRAND` at the same site
-when available. An uncovered sequence span is fetched from hg38 FASTA,
-and a missing strand is resolved with the tool’s existing chain.
-Exact reciprocal alleles may differ in shared VCF padding. A short anchor
-alone is ambiguous.
+`classify_refchanged` determines whether hg38 carries a source ALT at each
+REF-changed locus. It builds REF and ALT haplotypes from the source hg19
+alleles and their hg19 flanks, then compares them with a local hg38 window
+at each raw tool placement using edlib HW alignment. The complete
+haplotype is aligned with free target ends.
 
-The files under `liftover/merged/` share the prefix `<sample>.HG38_REF`.
-The main TSV holds the label and matching source ALT index. The disagreement TSV records conflicting placements and their evidence.
-The flags TSV cross-checks bcftools and transanno once per ID and tool.
-The GT TSV crosses the three labels with source `0/1` and `1/1` and
-accounts for other genotypes separately. The `undetermined` row’s
-`ambiguous_padding_placements` counts raw tool placements where
-padding or anchoring prevented a swap classification.
+Negative-strand lifts reverse-complement the source haplotypes.
+`LIFT_STRAND` comes from the finalized record when available, otherwise
+from the tool’s chain. Sequence and event size come from the source call.
 
-Merge and per-tool comparison records carry `INFO/HG38_REF`.
-In `metrics.tsv`, use `tool=union`, `set=refchanged` and `stratum=all`
-for the overall expected-absence and remaining lifted-only counts.
+The `refchanged` config section controls the comparison:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `flank` | 50 | hg19 bases on each side of the source allele |
+| `min_margin` | 5 | Minimum edit-distance difference between REF and the best ALT |
+| `max_divergence` | 0.2 | Maximum accepted distance relative to source event size, with a minimum allowance of 5 edits |
+
+The hg38 window extends by the longest source allele plus twice the flank
+on each side of the placement. An identical REF haplotype or a distance
+margin below `min_margin` gives `undetermined`. Otherwise, if both
+distances exceed `max(5, max_divergence × event_size)`, the label is
+`third_allele`. A closer ALT gives `swap`; a closer nonidentical REF gives
+`third_allele`.
+
+Symbolic or N-containing alleles, unavailable sequence, unknown strand and
+ambiguous ALT matches remain `undetermined`. Each source ID receives one
+shared label and matching ALT index. Conflicting placement labels or ALT
+indices give `undetermined` and are listed in the disagreement table.
+
+| File under `liftover/merged/` | Description |
+|---|---|
+| `<s>.HG38_REF.tsv` | Shared label and matching source ALT index |
+| `<s>.HG38_REF.disagreements.tsv` | Conflicting placements, strand, labels, ALT indices and haplotype edit distances |
+| `<s>.HG38_REF.flags.tsv` | Cross-check against bcftools `SWAP` and transanno `REF_CHANGED`, counted once per source ID and tool |
+| `<s>.HG38_REF.gt.tsv` | Label counts by source `0/1`, `1/1` and other genotypes |
+
+`haplotype_edit_distances` lists distances in source REF, ALT1, ALT2 order;
+`.` means unassessed. Merged and per-tool REF-changed comparison records
+carry `INFO/HG38_REF`.
+
+For the overall expected-absence count, select
+`lifted_only_hg38_ref_matches_sample` with `tool=union`, `set=refchanged`
+and `stratum=all`. Subtract this count from `lifted_only_ids` to obtain
+the remaining lifted-only count.
