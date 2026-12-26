@@ -315,6 +315,8 @@ rule classify_refchanged:
         source = rules.prep_source_vcf.output.vcf,
         raw = expand(f"{LIFTOVER_DIR}/{{tool}}/{SAMPLE}.hg38.raw.vcf.gz", tool=TOOLS),
         lifted = expand(f"{LIFTOVER_DIR}/{{tool}}/{SAMPLE}.hg38.vcf.gz", tool=TOOLS),
+        hg19_fasta = config["ref"]["hg19_fasta"],
+        hg19_fai = config["ref"]["hg19_fasta"] + ".fai",
         fasta = config["ref"]["hg38_fasta"],
         fai = config["ref"]["hg38_fasta"] + ".fai",
         chains = list(dict.fromkeys(_TOOL_CHAINS.values()))
@@ -324,7 +326,10 @@ rule classify_refchanged:
         gt = f"{LIFTOVER_DIR}/merged/{SAMPLE}.HG38_REF.gt.tsv",
         disagreements = f"{LIFTOVER_DIR}/merged/{SAMPLE}.HG38_REF.disagreements.tsv"
     params:
-        chains = _TOOL_CHAINS
+        chains = _TOOL_CHAINS,
+        flank = config.get("refchanged", {}).get("flank", 50),
+        min_margin = config.get("refchanged", {}).get("min_margin", 5),
+        max_divergence = config.get("refchanged", {}).get("max_divergence", 0.2)
     script:
         "../../liftover/classify_refchanged.py"
 
