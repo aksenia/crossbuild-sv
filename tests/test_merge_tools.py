@@ -52,6 +52,32 @@ class MergeTest(unittest.TestCase):
         self.assertEqual(sorted(tools(p) for p in rc), ['bcftools', 'picard'])
         self.assertTrue(all(p[2] == rc_id and 'REFCHANGED_BY=bcftools' in p[7] for p in rc))
 
+    def test_hg38_ref_annotation_and_routing(self):
+        sid = '14_22629738_INS_22629738'
+        labels = os.path.join(DATA, 'HG38_REF.tsv')
+        lines = body(os.path.join(DATA, 'bcftools.vcf')) + body(os.path.join(DATA, 'picard.vcf'))
+        with tempfile.TemporaryDirectory() as d:
+            rc = os.path.join(d, 'rc.vcf')
+            for route in (False, True):
+                args = ['--refchanged-ids', os.path.join(DATA, 'refchanged_ids.tsv'),
+                        '--refchanged-out', rc] if route else []
+                res = subprocess.run([sys.executable, os.path.join(ROOT, 'liftover', 'merge_tools.py'),
+                                      '--hg38-ref', labels, *args], input=HEADER + ''.join(lines),
+                                     text=True, check=True, capture_output=True)
+                text = res.stdout
+                if route:
+                    with open(rc) as fh:
+                        text = fh.read()
+                records = [line.split('\t') for line in text.splitlines() if not line.startswith('#')]
+                tagged = [r for r in records if r[2] == sid]
+                self.assertTrue(tagged)
+                self.assertTrue(all('HG38_REF=swap' in r[7] for r in tagged))
+                self.assertEqual(text.count('##INFO=<ID=HG38_REF,'), 1)
+                if not route:
+                    self.assertEqual(len(records), len(lines))  # annotation preserves each tool record
+                else:
+                    self.assertFalse(any(sid in line for line in res.stdout.splitlines()))
+
     def test_interleaved_ids_at_one_pos(self):
         rec = 'chr1\t100\t{}\tA\t<DEL>\t.\tPASS\tEND={};LIFTOVER_TOOL={}\n'
         lines = [rec.format('X', 200, 'transanno'), rec.format('Y', 300, 'crossmap'),

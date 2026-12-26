@@ -438,7 +438,7 @@ class Builder:
         elif cls == 'lifted_only':
             svlen = row['lift_svlen'] if row['lift_svlen'] != NA else row['src_svlen']
             if (set_ == 'refchanged' and row['HG38_REF'] == 'swap'
-                    and source_alt_index == '1' and norm_gt(row['src_gt']) == '1/1'):
+                    and norm_gt(row['src_gt']) == f'{source_alt_index}/{source_alt_index}'):
                 why = (HG38_REF_MATCH_REASON, NA, NA)
             else:
                 why = self.hg38.explain(row['lift_chrom'], row['lift_pos'], row['src_svtype'], svlen)
@@ -633,7 +633,6 @@ def comparison_metrics(rows):
         for s in strata(r):
             groups[(r['tool'], r['set'], s)].append(r)
     out = []
-    expected = f'lifted_only_{HG38_REF_MATCH_REASON}'
     for (tool, set_, stratum), rs in sorted(groups.items()):
         matched = [r for r in rs if r['match_class'] == 'matched']
         ids = lambda cls: {r['source_id'] for r in rs if r['match_class'] in cls}
@@ -661,10 +660,8 @@ def comparison_metrics(rows):
         m['gt_match_rate'] = rate(m['gt_match_ids'], m['matched_ids'])
         m.update({k: v for k, v in offset_metrics(rs, matched).items()
                   if not (no_native and k.startswith('native_only'))})
-        if set_ == 'refchanged':
-            m['remaining_lifted_only_ids'] = m['lifted_only_ids'] - m[expected]
-        else:
-            del m[expected]
+        if set_ != 'refchanged':
+            del m[f'lifted_only_{HG38_REF_MATCH_REASON}']
         for d in ('d_pos', 'd_end'):
             vals = [abs(r[d]) for r in matched if r[d] != NA]
             m[f'median_abs_{d}'] = statistics.median(vals) if vals else NA
