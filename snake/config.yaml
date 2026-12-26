@@ -48,6 +48,9 @@ picard_java_opts: "-Xmx6g"
 comparison:
   svdb_overlap: 0.8          # min reciprocal overlap for DEL/DUP/INV
   svdb_profile: sample       # same individual + caller: strict INS matching
+  # Optional Step 5. Reverse chain: hg38 is the first assembly in the file.
+  hg38_chain: null           # e.g. /ref/hg38ToHg19.over.chain.gz
+  fix_alt_bed: null          # optional hg38 placement BED; requires hg38_chain
 
 # -----------------
 # References

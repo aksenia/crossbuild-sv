@@ -5,6 +5,8 @@ _PROV_FILES = {
     **({"native_vcf": config["native_vcf"]} if COMPARE else {}),
     **{f"ref.{k}": v for k, v in config["ref"].items()},
     **{f"regions.{k}": v for k, v in config["regions"].items()},
+    **{f"comparison.{k}": v for k, v in config.get("comparison", {}).items()
+       if k in ("hg38_chain", "fix_alt_bed") and v},
     **{f"config.{i}": p for i, p in enumerate(workflow.configfiles)},
 }
 

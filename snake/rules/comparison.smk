@@ -20,16 +20,20 @@ _REJECTED = {t: (f"{LIFTOVER_DIR}/{t}/{SAMPLE}.hg38.unmap.vcf" if t == "crossmap
 
 # Build optional arguments from the declared dependencies and report output.
 # Quote each argument so resource paths containing spaces remain one argument.
-def _context_arguments(wildcards, input, output):
-    if not CONTEXT:
-        return ""
-    arguments = [
-        "--context-bed", str(input.context_bed),
-        "--context-flags", str(input.context_flags),
-        "--context-report", str(output.context_report),
-    ]
-    if CONTEXT_SIZES:
-        arguments += ["--context-sizes", str(input.context_sizes)]
+def _comparison_arguments(wildcards, input, output):
+    arguments = []
+    if CONTEXT:
+        arguments += [
+            "--context-bed", str(input.context_bed),
+            "--context-flags", str(input.context_flags),
+            "--context-report", str(output.context_report),
+        ]
+        if CONTEXT_SIZES:
+            arguments += ["--context-sizes", str(input.context_sizes)]
+    if input.hg38_chain:
+        arguments += ["--hg38-chain", str(input.hg38_chain)]
+    if input.fix_alt_bed:
+        arguments += ["--fix-alt-bed", str(input.fix_alt_bed)]
     return shlex.join(arguments)
 
 
@@ -146,7 +150,9 @@ rule compare_native:
         # Empty lists leave the existing comparison usable without context.
         context_bed = [CONTEXT_BED] if CONTEXT else [],
         context_flags = [CONTEXT_FLAGS] if CONTEXT else [],
-        context_sizes = [CONTEXT_SIZES] if CONTEXT and CONTEXT_SIZES else []
+        context_sizes = [CONTEXT_SIZES] if CONTEXT and CONTEXT_SIZES else [],
+        hg38_chain = [config["comparison"]["hg38_chain"]] if config.get("comparison", {}).get("hg38_chain") else [],
+        fix_alt_bed = [config["comparison"]["fix_alt_bed"]] if config.get("comparison", {}).get("fix_alt_bed") else []
     output:
         links   = f"{COMP_DIR}/{SAMPLE}.links.tsv.gz",
         metrics = f"{COMP_DIR}/{SAMPLE}.metrics.tsv",
@@ -159,7 +165,7 @@ rule compare_native:
         qc        = " ".join(f"{t}={LIFTOVER_DIR}/{t}/{SAMPLE}.qc_rejected.vcf" for t in TOOLS),
         rejected  = " ".join(f"{t}={p}" for t, p in _REJECTED.items()),
         svdb      = " ".join(f"{t}:{s}={COMP_DIR}/svdb/{t}.{s}.vcf" for t in TOOLS for s in SETS),
-        context_args = _context_arguments
+        optional_args = _comparison_arguments
     shell:
         """
         python3 {params.script} --sample {SAMPLE} --tools {params.tools} \\
@@ -167,5 +173,5 @@ rule compare_native:
             --tool-vcf {params.tool_vcfs} --rejected {params.rejected} --qc-rejected {params.qc} \\
             --lifted-annotated {input.annotated} --refchanged-ids {input.ids} --hg38-ref {input.hg38_ref:q} \\
             --svdb {params.svdb} --raw-source {input.raw_source} --raw-native {input.raw_native} \\
-            --chain {params.chain} --links {output.links} --metrics {output.metrics} {params.context_args}
+            --chain {params.chain} --links {output.links} --metrics {output.metrics} {params.optional_args}
         """
