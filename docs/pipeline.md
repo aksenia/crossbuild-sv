@@ -189,44 +189,27 @@ about 2–3 minutes on 8 cores.
 
 ## Chain context
 
-The chain-context step relates discordance between native and lifted
-calls to local assembly differences ([plan.md](plan.md#step-5-chain-context),
-Step 5). It adds distances to chain gaps and block edges, chain scores,
-orientation, net level, and overlap with hg38 fix-patch or ALT placements
-to the comparison links. It runs after comparison, separately from the
-Snakefile.
+Optional chain annotations relate discordance to local assembly
+differences. They are computed by `compare_native.py` and written to the
+normal comparison links and metrics.
 
-The script needs an hg38→hg19 UCSC chain, a net built from the same chain
-with matching chain IDs, and an indexed hg38 fix/ALT placement BED.
+Enable them in the run config:
 
-Build the net with UCSC `chainSort` and `chainNet`:
-
-```bash
-chainSort hg38ToHg19.over.chain.gz hg38ToHg19.sorted.chain
-chainNet -minScore=0 -minSpace=1 hg38ToHg19.sorted.chain \
-    hg38.chrom.sizes hg19.chrom.sizes hg38ToHg19.net hg19ToHg38.net
+```yaml
+comparison:
+  svdb_overlap: 0.8
+  svdb_profile: sample
+  hg38_chain: /ref/hg38ToHg19.over.chain.gz
+  fix_alt_bed: /ref/hg38.fix_alt.bed.gz
 ```
 
-The placement BED contains columns 2–5 of the UCSC hg38 `altLocations`
-and `fixLocations` tables (`chrom, chromStart, chromEnd, name`). Pool and
-sort these intervals, then BGZF-compress and tabix-index the BED. The
-coordinates are already 0-based, half-open and refer to placements on the
-primary hg38 contigs.
+The reverse chain has hg38 as its first assembly. The fix/ALT BED is
+optional; it uses 0-based, half-open hg38 coordinates and accepts plain
+or gzip-compressed files. No net file or tabix index is required.
 
-Run the annotation on the comparison outputs:
+For the placement BED, use columns 2–5 of the UCSC hg38 `altLocations`
+and `fixLocations` tables (`chrom, chromStart, chromEnd, name`).
 
-```bash
-python3 liftover/chain_context.py \
-    --links comparison/HG002.links.tsv.gz \
-    --metrics comparison/HG002.metrics.tsv \
-    --chain /ref/hg38ToHg19.over.chain.gz \
-    --net /ref/hg38ToHg19.net \
-    --fix-alt-bed /ref/hg38.fix_alt.bed.gz \
-    --output comparison/HG002.chain.links.tsv.gz \
-    --output-metrics comparison/HG002.chain.metrics.tsv
-```
-
-Use output paths that differ from the inputs. The script preserves the
-existing link columns and metrics, adds native and lifted chain
-annotations, and appends chain strata to the metrics table. The resulting
-metrics can be pooled with `liftover/aggregate.py`.
+Both files are tracked as comparison inputs and recorded in
+`provenance.tsv`. Leave the settings null to disable chain annotations.
+See [comparison.md](comparison.md#chain-context) for columns and strata.

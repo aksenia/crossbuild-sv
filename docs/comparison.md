@@ -203,42 +203,43 @@ native-only there); ratios are `.` for context `.` or a zero denominator.
 
 ## Chain context
 
-`liftover/chain_context.py` adds assembly-alignment context to native calls
-and lifted placements in the comparison links.
+With `--hg38-chain`, the comparison annotates hg38 breakpoints using a
+reverse hg38-to-hg19 chain. Lookup uses `ChainIndex` from `finalize_sv.py`.
+`--fix-alt-bed` optionally adds hg38 fix-patch and ALT placement overlap.
 
-The added columns use the prefix `nat_chain_` for native calls and
-`lift_chain_` for lifted placements:
+Columns use `nat_chain_` for native calls and `lift_chain_` for lifted
+placements:
 
 | Suffix | Meaning |
 |---|---|
-| `edge_dist` | Distance in bp to the nearest aligned block’s first or last base |
-| `gap_dist` | Distance in bp to the nearest chain gap; 0 inside a source gap, `.` if the selected chain has no gaps |
-| `score` | Selected chain’s score at POS |
-| `inverted` | 1 if the selected chain has reverse orientation, otherwise 0 |
-| `secondary` | Net level at POS: 0 for a top-level fill, 1 for a nested gap-filling alignment, `.` if unassessed |
-| `fix_alt` | 1 if the call overlaps an hg38 fix-patch or ALT placement, otherwise 0 |
+| `edge_dist` | Minimum breakpoint distance to a selected chain block's first or last base |
+| `nested` | 1 if another chain covering POS has a longer span, otherwise 0 |
+| `inverted` | 1 if the chain selected at POS has reverse orientation, otherwise 0 |
+| `fix_alt` | 1 if a breakpoint overlaps a fix/ALT interval, otherwise 0; `.` without the BED |
+| `score` | Score of the chain selected at POS; columns present only when enabled |
 
-The script selects the highest-score chain with a block covering the
-breakpoint. If no block covers it, the innermost chain span is used.
-Distances use POS for INS and POS/END for DEL/DUP/INV, without widening by
-confidence intervals. Gaps on either assembly count; target-only gaps use
-the source junction. Fix/ALT overlap uses the call span.
+At each breakpoint, select the highest-score chain with a covering
+block; otherwise use the innermost covering chain span. INS uses POS;
+DEL/DUP/INV use POS and END. Confidence intervals do not widen the
+breakpoints. Nesting, inversion and score describe POS.
 
-Missing calls or chain coverage give `.` for chain fields. These
-annotations describe the reverse assembly alignment, rather than the
-exact forward chain used by each liftover tool. `secondary` follows the
-net hierarchy, independently of chain-score rank.
+Fix/ALT overlap uses breakpoint bases, not the interval between them.
+BED coordinates are 0-based, half-open.
 
-The metrics table gains `chain_edge_dist=<bin>`, `chain_gap_dist=<bin>`,
-`chain_inverted=0|1`, `chain_secondary=0|1` and `chain_fix_alt=0|1` strata.
-Distances use the existing bins: `0`, `1-10`, `11-100`, `101-1k`, `>1k`.
-Each row uses the native annotations when a native call is present,
-otherwise the lifted annotations. Unassessed values are excluded from
-that axis’s strata, and scores remain numeric columns in links.
+Without a reverse chain, the eight standard columns are `.` and score
+columns are omitted. Missing calls have `.` annotations. Without chain
+coverage, edge distance, nesting, inversion and score are `.`; fix/ALT
+overlap is assessed independently.
 
-The script preserves the existing metrics and appends the new strata.
-Counts, rates and cohort pooling use the existing comparison and
-aggregation functions.
+Metrics use native annotations when a native call is present, otherwise
+the lifted placement. Strata are `chain_edge=<bin>`,
+`chain_nested=0|1`, `chain_inverted=0|1` and `chain_fix_alt=0|1`.
+Edge bins are `0`, `1-10`, `11-100`, `101-1k`, `>1k`.
+
+With genomic context, `context=<label>|chain_edge=near|far` uses
+near ≤100 bp and far >100 bp. Unassessed values have no stratum.
+Scores remain numeric annotations. Counts, rates and cohort pooling
+use the existing comparison and aggregation functions.
 
 ## Cohort metrics: `liftover/aggregate.py`
 
