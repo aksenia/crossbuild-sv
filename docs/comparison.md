@@ -148,9 +148,10 @@ Strata: `all`, `svtype=<T>`. Counted over source IDs.
 Strata: `all`, `svtype=`, `size=`, `precision=`, `region=any|none`,
 `svtype` crossed with size bin (e.g. `svtype=DEL|size=1k-10k`), and
 `strand=+|-` (lifted calls only: no recall or `native_only_*` metrics) and,
-with genomic context, `context=<label>` (assessed rows only). INS rows also
-use `ins_length=known|unknown`, where N bases in a sequence ALT mark an
-unknown insertion length.
+with genomic context, `context=<label>` (assessed rows only).
+
+INS rows also use `ins_length=known|unknown`, where N bases in a
+sequence ALT mark an unknown insertion length.
 
 | metric | meaning |
 |---|---|
@@ -277,32 +278,13 @@ motif and sequence-similarity comparisons. The `ins_length_unknown` reason
 applies only when another INS is present in the other build within 25 bp.
 It is checked before `near_same_type`.
 
+## Same-site insertion pairs
+
 `liftover/insertion_pairs.py` pairs known-length native-only insertions
 from `tool=union`, `set=main` with known-length main-set lifted insertions
 on the same hg38 chromosome within 25 bp. The shorter insertion must be
 70–90% of the longer insertion. The lifted insertion may already be
 matched to another native call.
-
-Run the script after comparison, using the prepared native VCF and
-normalized per-tool VCFs. Main-set membership excludes REF-changed records.
-Truvari is already installed in the pipeline image.
-
-```bash
-python3 liftover/insertion_pairs.py \
-    --links comparison/HG002.links.tsv.gz \
-    --native comparison/native/HG002.hg38.vcf.gz \
-    --tool-vcf \
-        crossmap=liftover/crossmap/HG002.hg38.vcf.gz \
-        bcftools=liftover/bcftools/HG002.hg38.vcf.gz \
-        picard=liftover/picard/HG002.hg38.vcf.gz \
-        transanno=liftover/transanno/HG002.hg38.vcf.gz \
-    --repeats /ref/simpleRepeat.txt.gz \
-    --output comparison/HG002.insertion_pairs.tsv
-```
-
-The repeat input is the UCSC hg38 `simpleRepeat` table, including its bin
-column, rather than a BED file. It can be plain text or gzip-compressed.
-Include the tools available in the run in `--tool-vcf`.
 
 The output contains one row per tool, candidate pair and overlapping repeat
 annotation. Pairs without a repeat overlap are retained with `.` in the
@@ -334,15 +316,13 @@ sample allele.
 Sequence similarity is calculated only when both insertions can be
 extracted from sequence-resolved alleles. Symbolic, multiallelic and
 complex alleles receive `.`. Insertions with N in their sequence ALT are
-excluded before length and motif comparisons.
+excluded from length, motif and sequence-similarity comparisons.
 
 A candidate pair can appear under several tools or repeat annotations.
-For counts of distinct native/source pairs, deduplicate by native ID and
-source ID. Different tools can give a pair different positions or lengths.
-A whole-motif length difference alone does not establish that the calls
-represent the same allele. The script writes a separate analysis table;
-existing matches and concordance metrics remain unchanged. Results are in
-[pilot_results.md](pilot_results.md#step-3-insertions-with-unknown-length).
+For counts of distinct native/source pairs, deduplicate by native ID
+and source ID. A whole-motif length difference alone does not establish
+that the calls represent the same allele. The script writes a separate
+analysis table; existing matches and concordance metrics remain unchanged.
 
 ## Cohort metrics: `liftover/aggregate.py`
 

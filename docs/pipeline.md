@@ -229,12 +229,22 @@ Step 3). It compares insertion lengths and sequences and adds tandem-repeat
 annotations from the UCSC hg38 `simpleRepeat` catalog.
 
 Run `scripts/insertion_pairs.py` after comparison, using the prepared native
+
+## Same-site insertions with different lengths
+
+This analysis tests whether unmatched native insertions and lifted
+insertions within 25 bp on hg38 could represent repeat expansions
+assembled to different lengths. Only known-length pairs are compared.
+Tandem-repeat annotations come from the UCSC hg38 `simpleRepeat` catalog.
+
+Run `liftover/insertion_pairs.py` after comparison, using the prepared native
 VCF, normalized per-tool VCFs and comparison links. The script uses existing
 main-set membership and excludes REF-changed records. It requires Truvari,
 which is already installed in the pipeline image.
 
 ```bash
 python3 scripts/insertion_pairs.py \
+python3 liftover/insertion_pairs.py \
     --links comparison/HG002.links.tsv.gz \
     --native comparison/native/HG002.hg38.vcf.gz \
     --tool-vcf \

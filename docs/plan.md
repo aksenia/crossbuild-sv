@@ -277,9 +277,20 @@ Data (in `crossbuild-sv-dev/runs/wg5`): `liftover/<tool>/HG002.hg38.raw.vcf.gz`,
 
 ## Step 3. Same-site insertions with different length
 
-Goal: test whether the ~230 same-base INS pairs with 10-30% length
-difference are one repeat expansion assembled to different lengths.
+Goal: test whether same-site INS pairs with 10-30% length difference
+are one repeat expansion assembled to different lengths.
 
+- Separate insertions with known and unknown length. DRAGEN can write
+  partially assembled insertions as LEFT_SVINSSEQ + NNNNN + RIGHT_SVINSSEQ
+  without SVLEN; ALT length is not the insertion length.
+- For unmatched INS, assign `diff_reason=ins_length_unknown` when an INS
+  in the other build is within 25 bp and either ALT contains N. Check
+  this before `near_same_type`.
+- Report INS metrics by `ins_length=known|unknown`, using the native call
+  when present, otherwise the source call.
+- Compare lengths and inserted sequences only for known-length pairs.
+  Retain pairs within 25 bp where the shorter insertion is 70-90% of
+  the longer insertion.
 - Tandem repeat catalog (adotto or UCSC simpleRepeat): motif and copy number.
 - Is the length difference a whole number of motifs? Compare inserted
   sequences (Truvari sequence similarity).
