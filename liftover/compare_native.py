@@ -29,6 +29,7 @@ from collections import Counter, defaultdict
 
 from merge_tools import load_refchanged, read_hg38_ref
 from finalize_sv import ChainIndex, bare_contig   # sibling script
+from chain_context import FIELDS as CHAIN_FIELDS, load_fix_alt, annotate
 
 SRC_FLAGS = ('CUPs', 'DISCREPs', 'CENTEL', 'SEGDUP')
 HG38_FLAGS = ('CUPs', 'DISCREPs')
@@ -59,6 +60,7 @@ COLUMNS = [
     'diff_reason', 'nearest_dist', 'nearest_size_ratio',
     'svtype', 'size_bin', 'in_region', 'precision', 'lift_strand',
     'native_context', 'lifted_context', 'context',
+    *(f'{side}_chain_{field}' for side in ('nat', 'lift') for field in CHAIN_FIELDS),
 ]
 
 
@@ -314,6 +316,8 @@ def recip_overlap(svtype, a_pos, a_end, b_pos, b_end):
 class Builder:
     def __init__(self, a, tools):
         self.sample, self.tools = a.sample, tools
+        self.chain_index = ChainIndex(a.hg38_chain) if a.hg38_chain else None
+        self.fix_alt = load_fix_alt(a.fix_alt_bed) if a.fix_alt_bed else None
 
         self.context_priorities = {}
         if a.context_bed:
@@ -445,6 +449,10 @@ class Builder:
         if cls != 'matched':
             row.update(zip(('diff_reason', 'nearest_dist', 'nearest_size_ratio'), why))
         row['context'] = row['native_context'] if nat else row['lifted_context']
+        if self.chain_index is not None:
+            for side in ('nat', 'lift'):
+                row.update({f'{side}_chain_{k}': v for k, v in
+                            annotate(row, side, self.chain_index, self.fix_alt).items()})
         return row
 
     def links(self, tool, set_, path):
@@ -593,6 +601,17 @@ def strata(row):
     if row['context'] != NA:
         yield f"context={row['context']}"
 
+    side = 'nat' if row['native_id'] != NA else 'lift'
+    edge = row[f'{side}_chain_edge_dist']
+    if edge != NA:
+        yield f'chain_edge={offset_bin(edge)}'
+        if row['context'] != NA:
+            yield f"context={row['context']}|chain_edge={'near' if edge <= 100 else 'far'}"
+    for field in CHAIN_FIELDS[1:]:
+        value = row[f'{side}_chain_{field}']
+        if value != NA:
+            yield f'chain_{field}={value}'
+
 
 def offset_metrics(rs, matched):
     """
@@ -627,10 +646,10 @@ def offset_metrics(rs, matched):
     return m
 
 
-def comparison_metrics(rows, strata_fn=strata):
+def comparison_metrics(rows):
     groups = defaultdict(list)
     for r in rows:
-        for s in strata_fn(r):
+        for s in strata(r):
             groups[(r['tool'], r['set'], s)].append(r)
     out = []
     for (tool, set_, stratum), rs in sorted(groups.items()):
@@ -718,11 +737,15 @@ def main():
     p.add_argument('--chain', required=True, help='hg19->hg38 UCSC chain (diff_reason)')
     p.add_argument('--links', required=True)
     p.add_argument('--metrics', required=True)
+    p.add_argument('--hg38-chain', help='Optional hg38-to-hg19 chain for breakpoint context')
+    p.add_argument('--fix-alt-bed', help='Optional hg38 fix/ALT BED, plain or gzip-compressed')
     p.add_argument('--context-bed', help='Prepared hg38 context BED, plain or gzip-compressed')
     p.add_argument('--context-flags', help='TSV containing genomic context priorities')
     p.add_argument('--context-report', help='Output TSV with context counts, shares and enrichment')
     p.add_argument('--context-sizes', help='Prepared sizes TSV with the same chromosome scope as the analysis')
     a = p.parse_args()
+    if a.fix_alt_bed and not a.hg38_chain:
+        p.error("--fix-alt-bed requires --hg38-chain")
     if bool(a.context_bed) != bool(a.context_flags):
         p.error("--context-bed and --context-flags must be supplied together")
     if (a.context_report or a.context_sizes) and not a.context_bed:
@@ -745,10 +768,11 @@ def main():
         rows += b.links(tool, set_, path)
     rows += b.union(rows)
 
+    columns = COLUMNS + (['nat_chain_score', 'lift_chain_score'] if a.hg38_chain else [])
     with gzip.open(a.links, 'wt') as fh:
-        fh.write('\t'.join(COLUMNS) + '\n')
+        fh.write('\t'.join(columns) + '\n')
         for r in rows:
-            fh.write('\t'.join(str(r[c]) for c in COLUMNS) + '\n')
+            fh.write('\t'.join(str(r[c]) for c in columns) + '\n')
 
     with open(a.metrics, 'w') as fh:
         fh.write('sample_id\ttool\tset\tstratum\tmetric\tvalue\n')
