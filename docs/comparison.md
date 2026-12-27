@@ -246,6 +246,16 @@ near ≤100 bp and far >100 bp. Unassessed values have no stratum.
 Scores remain numeric annotations. Counts, rates and cohort pooling
 use the existing comparison and aggregation functions.
 
+Report each chain stratum using the share of unmatched calls and the
+share of matched calls. For native calls, these are `native_only` in the
+stratum divided by total `native_only`, and `matched_native_ids` in the
+stratum divided by total `matched_native_ids`. Their ratio measures
+enrichment among unmatched calls.
+
+Report `context=<label>|chain_edge=near|far` as unmatched calls divided
+by native calls in each crossed stratum. Use counts from the same tool
+and set throughout. A ratio with a zero denominator is unassessed.
+
 Chain context identifies associations with unmatched calls. It does not
 change matching or assign an expected-absence reason. Edge proximity,
 nesting, inversion and fix/ALT overlap are overlapping annotations, so

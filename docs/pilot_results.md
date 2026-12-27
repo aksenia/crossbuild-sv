@@ -287,10 +287,21 @@ denominators. The ratio is unmatched share divided by matched share.
 
 | Annotation | Native calls | Unmatched | Unmatched share | Matched share | Ratio |
 |---|---:|---:|---:|---:|---:|
-| Edge ≤100 bp | 255 | 247 | 14.56% | 0.051% | 287.34 |
-| `chain_fix_alt=1` | 1,336 | 332 | 19.58% | 6.361% | 3.08 |
-| `chain_inverted=1` | 107 | 92 | 5.42% | 0.095% | 57.08 |
+| `chain_edge=0` | 66 | 66 | 3.89% | 0.000% | — |
+| `chain_edge=1-10` | 87 | 84 | 4.95% | 0.019% | 260.58 |
+| `chain_edge=11-100` | 102 | 97 | 5.72% | 0.032% | 180.55 |
+| `chain_edge=101-1k` | 131 | 85 | 5.01% | 0.291% | 17.20 |
+| `chain_edge=>1k` | 17,074 | 1,344 | 79.25% | 99.658% | 0.80 |
+| `chain_nested=0` | 17,271 | 1,516 | 89.39% | 99.816% | 0.90 |
 | `chain_nested=1` | 187 | 158 | 9.32% | 0.184% | 50.70 |
+| `chain_inverted=0` | 17,351 | 1,582 | 93.28% | 99.905% | 0.93 |
+| `chain_inverted=1` | 107 | 92 | 5.42% | 0.095% | 57.08 |
+| `chain_fix_alt=0` | 16,144 | 1,364 | 80.42% | 93.639% | 0.86 |
+| `chain_fix_alt=1` | 1,336 | 332 | 19.58% | 6.361% | 3.08 |
+
+Unassessed annotations are omitted from the strata but remain in the
+overall matched and unmatched denominators. A dash indicates a zero
+matched-share denominator.
 
 Native calls within 100 bp of a block edge are unmatched in 247 of 255
 cases (96.86%). Longer spanning chains identify 187 nested calls,
