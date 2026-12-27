@@ -212,6 +212,41 @@ Observations (union) from the links table:
   whose hg19 anchor base sits in a chain gap, rewritten to a multiallelic
   record (refchanged set). No record is left without a strand.
 
+## REF-changed loci
+
+The source-haplotype classifier was run on HG002 chromosomes 14, 21 and
+Y, then whole genome, using the existing raw tool placements and
+hg19/hg38 references. All 49 tests passed in the pipeline container.
+
+The placement table records 59 dev and 499 whole-genome raw tool
+placements, with REF and best-ALT edit distances. The event-size and
+threshold-order corrections leave the observed classification counts
+unchanged.
+
+Of the 171 whole-genome REF-changed source IDs, 83 are `swap`, 41 are
+`third_allele` and 47 are `undetermined`. Fifty-six swaps have source GT
+`1/1`; the other 27 are heterozygous. Six IDs have conflicting placement
+labels at different coordinates or strands and remain `undetermined`.
+They are listed in `HG002.HG38_REF.disagreements.tsv`.
+
+The expected-absence reason applies to lifted-only swaps whose
+homozygous source GT uses the matching ALT index. The counts below use
+`set=refchanged`, `stratum=all`.
+
+| Tool | Lifted-only | Expected absences | Remaining lifted-only |
+|---|---:|---:|---:|
+| CrossMap | 129 | 50 | 79 |
+| bcftools | 128 | 50 | 78 |
+| Picard | 46 | 17 | 29 |
+| transanno | 115 | 44 | 71 |
+| Union | 142 | 55 | 87 |
+
+The union retains 171 lifted IDs and 29 matched IDs, with precision
+0.1696. Matching, coordinates and concordance rates are unchanged;
+expected absences are reported separately. Of the 56 homozygous swaps,
+one has a native link and is not counted as an expected absence. On the
+dev set, 10 of 18 union lifted-only IDs are expected absences, leaving
+8.
 ## Open points
 
 - No hg38 centromere flag yet; `no_hg19_sequence` is the proxy.

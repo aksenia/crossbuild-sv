@@ -221,15 +221,16 @@ python3 liftover/aggregate.py --output cohort.metrics.tsv runs/*/comparison/*.me
 
 ## REF-changed outputs
 
-`classify_refchanged` determines whether hg38 carries a source ALT at each
-REF-changed locus. It builds REF and ALT haplotypes from the source hg19
-alleles and their hg19 flanks, then compares them with a local hg38 window
-at each raw tool placement using edlib HW alignment. The complete
+`classify_refchanged` determines whether hg38 carries a source ALT at
+each REF-changed locus. It builds REF and ALT haplotypes from the source
+hg19 alleles and their hg19 flanks, then compares them with a local hg38
+window at each raw tool placement using edlib HW alignment. The complete
 haplotype is aligned with free target ends.
 
 Negative-strand lifts reverse-complement the source haplotypes.
 `LIFT_STRAND` comes from the finalized record when available, otherwise
-from the tool’s chain. Sequence and event size come from the source call.
+from the tool’s chain. Sequence and event size come from the source
+call.
 
 The `refchanged` config section controls the comparison:
 
@@ -239,30 +240,38 @@ The `refchanged` config section controls the comparison:
 | `min_margin` | 5 | Minimum edit-distance difference between REF and the best ALT |
 | `max_divergence` | 0.2 | Maximum accepted distance relative to source event size, with a minimum allowance of 5 edits |
 
-The hg38 window extends by the longest source allele plus twice the flank
-on each side of the placement. An identical REF haplotype or a distance
-margin below `min_margin` gives `undetermined`. Otherwise, if both
-distances exceed `max(5, max_divergence × event_size)`, the label is
-`third_allele`. A closer ALT gives `swap`; a closer nonidentical REF gives
-`third_allele`.
+The hg38 window extends by the longest source allele plus twice the
+flank on each side of the placement. Event size is calculated for each
+source ALT as the absolute REF/ALT length difference. Equal-length
+alleles use the number of mismatching bases, with a minimum of 1. The
+largest event size across source ALTs sets the divergence threshold.
 
-Symbolic or N-containing alleles, unavailable sequence, unknown strand and
-ambiguous ALT matches remain `undetermined`. Each source ID receives one
-shared label and matching ALT index. Conflicting placement labels or ALT
-indices give `undetermined` and are listed in the disagreement table.
+If both the REF and best-ALT edit distances exceed `max(5,
+max_divergence × event_size)`, the label is `third_allele`. Otherwise,
+an identical REF haplotype or a distance margin below `min_margin` gives
+`undetermined`. A closer ALT gives `swap`; a closer nonidentical REF
+gives `third_allele`.
+
+Symbolic or N-containing alleles, unavailable sequence, unknown strand
+and ambiguous ALT matches remain `undetermined`. Each source ID receives
+one shared label and matching ALT index. Conflicting placement labels or
+ALT indices give `undetermined` and are listed in the disagreement
+table.
 
 | File under `liftover/merged/` | Description |
 |---|---|
 | `<s>.HG38_REF.tsv` | Shared label and matching source ALT index |
+| `<s>.HG38_REF.placements.tsv` | Every raw tool placement, strand, REF/ALT edit distances, label and matching source ALT index |
 | `<s>.HG38_REF.disagreements.tsv` | Conflicting placements, strand, labels, ALT indices and haplotype edit distances |
 | `<s>.HG38_REF.flags.tsv` | Cross-check against bcftools `SWAP` and transanno `REF_CHANGED`, counted once per source ID and tool |
 | `<s>.HG38_REF.gt.tsv` | Label counts by source `0/1`, `1/1` and other genotypes |
 
-`haplotype_edit_distances` lists distances in source REF, ALT1, ALT2 order;
-`.` means unassessed. Merged and per-tool REF-changed comparison records
-carry `INFO/HG38_REF`.
+`d_ref` is the REF haplotype edit distance; `d_alt` is the minimum ALT
+haplotype edit distance. `haplotype_edit_distances` lists distances in
+source REF, ALT1, ALT2 order; `.` means unassessed. Merged and per-tool
+REF-changed comparison records carry `INFO/HG38_REF`.
 
 For the overall expected-absence count, select
-`lifted_only_hg38_ref_matches_sample` with `tool=union`, `set=refchanged`
-and `stratum=all`. Subtract this count from `lifted_only_ids` to obtain
-the remaining lifted-only count.
+`lifted_only_hg38_ref_matches_sample` with `tool=union`,
+`set=refchanged` and `stratum=all`. Subtract this count from
+`lifted_only_ids` to obtain the remaining lifted-only count.
