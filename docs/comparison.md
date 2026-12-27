@@ -207,6 +207,11 @@ With `--hg38-chain`, the comparison annotates hg38 breakpoints using a
 reverse hg38-to-hg19 chain. Lookup uses `ChainIndex` from `finalize_sv.py`.
 `--fix-alt-bed` optionally adds hg38 fix-patch and ALT placement overlap.
 
+The forward hg19-to-hg38 chain and `LIFT_STRAND` describe the liftover
+placement. The reverse hg38-to-hg19 chain describes assembly context at
+the hg38 breakpoint. These chains can select different alignments;
+reverse-chain orientation does not replace `LIFT_STRAND`.
+
 Columns use `nat_chain_` for native calls and `lift_chain_` for lifted
 placements:
 
@@ -240,6 +245,11 @@ With genomic context, `context=<label>|chain_edge=near|far` uses
 near ≤100 bp and far >100 bp. Unassessed values have no stratum.
 Scores remain numeric annotations. Counts, rates and cohort pooling
 use the existing comparison and aggregation functions.
+
+Chain context identifies associations with unmatched calls. It does not
+change matching or assign an expected-absence reason. Edge proximity,
+nesting, inversion and fix/ALT overlap are overlapping annotations, so
+their counts must not be added as distinct explained calls.
 
 ## Cohort metrics: `liftover/aggregate.py`
 
