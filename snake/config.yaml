@@ -48,9 +48,6 @@ picard_java_opts: "-Xmx6g"
 comparison:
   svdb_overlap: 0.8          # min reciprocal overlap for DEL/DUP/INV
   svdb_profile: sample       # same individual + caller: strict INS matching
-  # Optional Step 5. Reverse chain: hg38 is the first assembly in the file.
-  hg38_chain: null           # e.g. /ref/hg38ToHg19.over.chain.gz
-  fix_alt_bed: null          # optional hg38 placement BED; requires hg38_chain
 
 # -----------------
 # References
@@ -61,6 +58,7 @@ ref:
   hg38_fasta: /ref/hg38.fa                 # chr-prefixed, with .fai and .dict
   liftover_chain: /ref/hg19ToHg38.over.chain          # UCSC: CrossMap, bcftools, Picard
   transanno_chain: /ref/transanno.hg19tohg38.chain    # Transanno only
+  hg38ToHg19_chain: null                    # optional reverse chain for assembly context
 
 # -----------------
 # Region BED files (inside container at /app/regions/)
@@ -73,6 +71,7 @@ regions:
   centel_hg19:   /app/regions/centel/centel_hg19.bed.gz
   segdups_hg19:  /app/regions/segdups/segdups_hg19.bed.gz
   header:        /app/regions/header.txt
+  fix_alt:       null                      # optional hg38 placement BED; requires hg38ToHg19_chain
 
   # Optional Step 1: genomic context. Set giab_context to the prepared hg38
   # BED to enable labelling and comparison/<sample>.context.tsv. Paths must

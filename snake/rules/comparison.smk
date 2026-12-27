@@ -151,8 +151,8 @@ rule compare_native:
         context_bed = [CONTEXT_BED] if CONTEXT else [],
         context_flags = [CONTEXT_FLAGS] if CONTEXT else [],
         context_sizes = [CONTEXT_SIZES] if CONTEXT and CONTEXT_SIZES else [],
-        hg38_chain = [config["comparison"]["hg38_chain"]] if config.get("comparison", {}).get("hg38_chain") else [],
-        fix_alt_bed = [config["comparison"]["fix_alt_bed"]] if config.get("comparison", {}).get("fix_alt_bed") else []
+        hg38_chain = [config["ref"]["hg38ToHg19_chain"]] if config["ref"].get("hg38ToHg19_chain") else [],
+        fix_alt_bed = [config["regions"]["fix_alt"]] if config["regions"].get("fix_alt") else []
     output:
         links   = f"{COMP_DIR}/{SAMPLE}.links.tsv.gz",
         metrics = f"{COMP_DIR}/{SAMPLE}.metrics.tsv",
