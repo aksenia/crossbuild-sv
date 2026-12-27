@@ -5,7 +5,7 @@ from functools import cache
 
 import edlib
 from pysam import FastaFile
-from compare_native import end_of, norm_gt, records, svlen_of
+from compare_native import end_of, norm_gt, records
 from finalize_sv import ChainIndex, SourceVariant, bare_contig
 from merge_tools import load_refchanged
 
@@ -42,11 +42,14 @@ def haplotype_state(source, strand, hg19, hg38, chrom, pos, flank, min_margin, m
         return UNKNOWN, []
     distances = [edlib.align(h, sequence, mode="HW", task="distance")["editDistance"] for h in haplotypes]
     ref_distance, best_alt = distances[0], min(distances[1:])
-    threshold = max(5, max_divergence * svlen_of(source))
-    if ref_distance == 0 or abs(ref_distance - best_alt) < min_margin:
-        state = UNKNOWN
-    elif min(distances) > threshold:
+    event_size = max(abs(len(a) - len(alleles[0]))
+                     or sum(r != t for r, t in zip(alleles[0], a)) or 1
+                     for a in alleles[1:])
+    threshold = max(5, max_divergence * event_size)
+    if min(distances) > threshold:
         state = ("third_allele", ".")
+    elif ref_distance == 0 or abs(ref_distance - best_alt) < min_margin:
+        state = UNKNOWN
     elif best_alt < ref_distance:
         winners = [i for i, d in enumerate(distances[1:], 1) if d == best_alt]
         state = ("swap", winners[0]) if len(winners) == 1 else UNKNOWN
@@ -89,8 +92,9 @@ def classify(job):
                 state, distances = haplotype_state(
                     src, strand, hg19, fasta, chrom, pos,
                     job.params.flank, job.params.min_margin, job.params.max_divergence)
+                d_ref, d_alt = (distances[0], min(distances[1:])) if distances else (".", ".")
                 placements[sid].append((tool, r["chrom"], pos, r["ref"], r["alt"], strand,
-                                        ",".join(map(str, distances)) or ".", *state))
+                                        d_ref, d_alt, ",".join(map(str, distances)) or ".", *state))
                 if tool in FLAGS:
                     flags[sid, tool].add(str(r["info"].get(FLAGS[tool], "none")))
 
@@ -107,7 +111,9 @@ def classify(job):
             value = ",".join(sorted(flags[sid, tool])) or "missing_record"
             crosscheck[tool, FLAGS[tool], value, label] += 1
     write_table(outputs.classifications, "source_id HG38_REF source_alt_index", labels)
-    write_table(outputs.disagreements, "source_id tool chrom pos ref alt lift_strand haplotype_edit_distances HG38_REF source_alt_index", disagreements)
+    columns = "source_id tool chrom pos ref alt lift_strand d_ref d_alt haplotype_edit_distances HG38_REF source_alt_index"
+    write_table(outputs.placements, columns, ((sid, *row) for sid in sorted(ids) for row in placements[sid]))
+    write_table(outputs.disagreements, columns, disagreements)
     write_table(outputs.flags, "tool flag value HG38_REF source_ids", ((*k, n) for k, n in sorted(crosscheck.items())))
     write_table(outputs.gt, "HG38_REF GT_0/1 GT_1/1 other_GT",
                 ((label, *(genotypes[label, gt] for gt in gt_bins))

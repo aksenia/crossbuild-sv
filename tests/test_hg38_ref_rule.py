@@ -195,7 +195,7 @@ class HG38RefRuleTest(unittest.TestCase):
                     out.write(HEADER + ''.join(recs[tool]))
 
         cls.out = SimpleNamespace(classifications=f('HG38_REF.tsv'), flags=f('flags.tsv'),
-                                  gt=f('gt.tsv'), disagreements=f('disagreements.tsv'))
+                                  gt=f('gt.tsv'), disagreements=f('disagreements.tsv'), placements=f('placements.tsv'))
         job = SimpleNamespace(
             input=SimpleNamespace(ids=f('ids.tsv'), source=f('source.vcf'),
                                   raw=[f(f'{t}.raw.vcf') for t in TOOLS],
@@ -214,6 +214,7 @@ class HG38RefRuleTest(unittest.TestCase):
         cls.labels = {r['source_id']: (r['HG38_REF'], r['source_alt_index'])
                       for r in table(cls.out.classifications)}
         cls.disagreeing = {r['source_id'] for r in table(cls.out.disagreements)}
+        cls.placements = table(cls.out.placements)
 
     @classmethod
     def tearDownClass(cls):
@@ -231,6 +232,16 @@ class HG38RefRuleTest(unittest.TestCase):
             with self.subTest(case=c):
                 self.assertNotIn(self.ids[c], self.disagreeing)
         self.assertIn(self.ids['placements_differ'], self.disagreeing)
+
+    def test_distances_for_every_raw_placement(self):
+        self.assertEqual(len(self.placements), sum(len(c['tools']) for c in self.cases.values()))
+        self.assertEqual({r['source_id'] for r in self.placements}, set(self.ids.values()))
+        for row in self.placements:
+            if row['haplotype_edit_distances'] == '.':
+                self.assertEqual((row['d_ref'], row['d_alt']), ('.', '.'))
+            else:
+                distances = list(map(int, row['haplotype_edit_distances'].split(',')))
+                self.assertEqual((int(row['d_ref']), int(row['d_alt'])), (distances[0], min(distances[1:])))
 
 
 if __name__ == '__main__':

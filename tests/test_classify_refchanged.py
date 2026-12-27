@@ -1,5 +1,6 @@
 """Boundary and multiallelic checks for the source-haplotype classifier."""
 from unittest import TestCase
+from unittest.mock import patch
 
 from liftover.classify_refchanged import haplotype_state, UNKNOWN
 from tests.test_hg38_ref_rule import build_cases, P
@@ -48,3 +49,22 @@ class RefChangedTest(TestCase):
     def test_margin_is_configurable(self):
         self.assertEqual(self.classify()[0], ('swap', 1))
         self.assertEqual(self.classify(min_margin=1000)[0], UNKNOWN)
+
+    def test_divergence_precedes_margin(self):
+        source = dict(chrom='1', pos=100, ref='A', alt='AT')
+        state, distances = self.classify(source=source, pos=100,
+                                        hg19=Fasta('1', 'A' * 1000), hg38=Fasta('chr1', 'C' * 1000))
+        self.assertEqual(distances, [101, 102])
+        self.assertEqual(state, ('third_allele', '.'))
+
+    def test_event_size_uses_all_alts(self):
+        source = dict(self.source, alt=self.source['ref'] + 'T,' + self.source['alt'])
+        # The larger ALT sets the divergence allowance, independent of ALT order.
+        with patch('liftover.classify_refchanged.edlib.align',
+                   side_effect=[{'editDistance': 12}, {'editDistance': 13}, {'editDistance': 6}]):
+            self.assertEqual(self.classify(source=source, max_divergence=0.02)[0], ('swap', 2))
+
+    def test_equal_length_event_size_counts_mismatches(self):
+        source = dict(self.source, ref='A' * 100, alt='A' * 99 + 'C')
+        with patch('liftover.classify_refchanged.edlib.align', side_effect=[{'editDistance': 12}, {'editDistance': 6}]):
+            self.assertEqual(self.classify(source=source)[0], ('third_allele', '.'))

@@ -324,6 +324,7 @@ rule classify_refchanged:
         classifications = f"{LIFTOVER_DIR}/merged/{SAMPLE}.HG38_REF.tsv",
         flags = f"{LIFTOVER_DIR}/merged/{SAMPLE}.HG38_REF.flags.tsv",
         gt = f"{LIFTOVER_DIR}/merged/{SAMPLE}.HG38_REF.gt.tsv",
+        placements = f"{LIFTOVER_DIR}/merged/{SAMPLE}.HG38_REF.placements.tsv",
         disagreements = f"{LIFTOVER_DIR}/merged/{SAMPLE}.HG38_REF.disagreements.tsv"
     params:
         chains = _TOOL_CHAINS,
