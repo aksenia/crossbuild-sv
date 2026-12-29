@@ -450,6 +450,11 @@ repeat annotations by native ID and source ID. Motif and reference copy
 number come from the UCSC hg38 `simpleRepeat` catalog; sequence similarity
 uses Truvari 5.3.0 after shared VCF padding is removed.
 
+Of the nine pairs with a whole-motif length difference, five qualify only
+through a 2 bp repeat unit, where any even length difference passes. Four
+pairs have a longer unit (4, 8, 17 and 25 bp) and are the stronger
+candidates.
+
 Unknown length explains most of the original same-site discrepancy.
 The remaining known-length pairs are candidates for repeat-length
 variation, but a whole-motif difference alone does not establish that
