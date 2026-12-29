@@ -1,7 +1,8 @@
 # Pilot results: HG002 whole genome
 
-Status of the pipeline and numbers from the first whole-genome run with the
-native comparison. Metric definitions: [comparison.md](comparison.md).
+Status of the pipeline and numbers from the whole-genome run with the
+native comparison, genomic context and chain context. Metric definitions:
+[comparison.md](comparison.md).
 
 ## Setup
 
@@ -14,9 +15,14 @@ native comparison. Metric definitions: [comparison.md](comparison.md).
 | Chains | UCSC hg19ToHg38 (CrossMap, bcftools, Picard); transanno minimap2 chain |
 | Tools | CrossMap 0.7.3, bcftools 1.22 +liftover, Picard 3.4.0, transanno 0.4.5 |
 | Linking | SVDB 2.12.0 (`--overlap 0.8`, profile `sample`), made 1:1 in compare_native.py |
-| Pipeline | main at `3200a00`; run on hetzner, in `crossbuild-sv-dev/runs/wg5`, about 2 min |
+| Pipeline | main at `508e75e`; run on hetzner, in `crossbuild-sv-dev/runs/wg6`, about 1 min |
 
 After filtering: 16,930 source calls, 17,480 native calls.
+
+The previous run (`wg5`, main at `3200a00`) has identical tool output but
+one more matched INS (`chr3_198122354_INS_198122354`), which SVDB clustered
+differently in an older image. The image is no longer available and the
+cause is not known.
 
 **Union** = the four tools combined, derived from the per-tool links (no
 separate SVDB run). A source call is lifted if any tool lifted it; a native
@@ -41,7 +47,7 @@ lifted-only mean no tool matched the call.
 
 | Tool | Precision | Recall | Exact position | Within native CI | GT match |
 |---|---|---|---|---|---|
-| CrossMap | 0.941 | 0.902 | 0.913 | 0.925 | 0.998 |
+| CrossMap | 0.941 | 0.901 | 0.913 | 0.925 | 0.998 |
 | bcftools | 0.945 | 0.903 | 0.988 | 0.999 | 0.998 |
 | Picard | 0.944 | 0.900 | 0.989 | 0.999 | 0.998 |
 | transanno | 0.945 | 0.902 | 0.988 | 0.999 | 0.998 |
@@ -93,21 +99,21 @@ Matched calls by `max(|d_pos|, |d_end|)` in bp:
 
 | SVTYPE | Tool | Matched | 0 | 1-10 | 11-100 | 101-1k | >1k | other chrom | Within CI |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| all | CrossMap | 15,753 | 14,385 | 1,250 | 100 | 18 | 0 | 0 | 0.924 |
-| | bcftools | 15,775 | 15,581 | 153 | 25 | 16 | 0 | 0 | 0.999 |
-| | Picard | 15,729 | 15,553 | 142 | 22 | 12 | 0 | 0 | 0.999 |
-| | transanno | 15,771 | 15,578 | 152 | 25 | 16 | 0 | 0 | 0.999 |
-| | Union | 15,778 | 15,582 | 153 | 25 | 18 | 0 | 0 | 0.999 |
+| all | CrossMap | 15,752 | 14,384 | 1,250 | 100 | 18 | 0 | 0 | 0.924 |
+| | bcftools | 15,774 | 15,580 | 153 | 25 | 16 | 0 | 0 | 0.999 |
+| | Picard | 15,728 | 15,552 | 142 | 22 | 12 | 0 | 0 | 0.999 |
+| | transanno | 15,770 | 15,577 | 152 | 25 | 16 | 0 | 0 | 0.999 |
+| | Union | 15,777 | 15,581 | 153 | 25 | 18 | 0 | 0 | 0.999 |
 | DEL | CrossMap | 7,432 | 7,275 | 126 | 17 | 14 | 0 | 0 | 0.999 |
 | | bcftools | 7,431 | 7,275 | 126 | 17 | 13 | 0 | 0 | 0.999 |
 | | Picard | 7,430 | 7,275 | 126 | 17 | 12 | 0 | 0 | 0.999 |
 | | transanno | 7,429 | 7,274 | 125 | 17 | 13 | 0 | 0 | 0.999 |
 | | Union | 7,434 | 7,276 | 126 | 17 | 15 | 0 | 0 | 0.999 |
-| INS | CrossMap | 8,276 | 7,082 | 1,113 | 80 | 1 | 0 | 0 | 0.858 |
-| | bcftools | 8,299 | 8,278 | 16 | 5 | 0 | 0 | 0 | 0.999 |
-| | Picard | 8,299 | 8,278 | 16 | 5 | 0 | 0 | 0 | 0.999 |
-| | transanno | 8,297 | 8,276 | 16 | 5 | 0 | 0 | 0 | 0.999 |
-| | Union | 8,299 | 8,278 | 16 | 5 | 0 | 0 | 0 | 0.999 |
+| INS | CrossMap | 8,275 | 7,081 | 1,113 | 80 | 1 | 0 | 0 | 0.858 |
+| | bcftools | 8,298 | 8,277 | 16 | 5 | 0 | 0 | 0 | 0.999 |
+| | Picard | 8,298 | 8,277 | 16 | 5 | 0 | 0 | 0 | 0.999 |
+| | transanno | 8,296 | 8,275 | 16 | 5 | 0 | 0 | 0 | 0.999 |
+| | Union | 8,298 | 8,277 | 16 | 5 | 0 | 0 | 0 | 0.999 |
 | DUP | CrossMap | 45 | 28 | 11 | 3 | 3 | 0 | 0 | 0.956 |
 | | bcftools | 45 | 28 | 11 | 3 | 3 | 0 | 0 | 0.956 |
 | | transanno | 45 | 28 | 11 | 3 | 3 | 0 | 0 | 0.956 |
@@ -120,25 +126,26 @@ Matched calls by `max(|d_pos|, |d_end|)` in bp:
   11-100 bp, from truncating the REF of complex insertions.
 
 Offsets of unmatched calls to the nearest same-type call of the other build
-(`near_same_type` only, within 1 kb):
+(`near_same_type` only, within 1 kb; unknown-length INS have their own
+reason, see [below](#insertions-with-unknown-length)):
 
 | SVTYPE | Tool | Native-only near | 0 | 1-10 | 11-100 | 101-1k | Lifted-only near | 0 | 1-10 | 11-100 | 101-1k |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| all | CrossMap | 535 | 257 | 99 | 69 | 110 | 459 | 277 | 54 | 67 | 61 |
-| | bcftools | 519 | 262 | 81 | 66 | 110 | 432 | 251 | 65 | 57 | 59 |
-| | Picard | 564 | 293 | 91 | 67 | 113 | 433 | 251 | 66 | 57 | 59 |
-| | transanno | 523 | 264 | 82 | 66 | 111 | 430 | 250 | 66 | 56 | 58 |
-| | Union | 512 | 257 | 79 | 66 | 110 | 436 | 278 | 40 | 57 | 61 |
+| all | CrossMap | 287 | 61 | 56 | 61 | 109 | 210 | 53 | 39 | 57 | 61 |
+| | bcftools | 271 | 65 | 39 | 58 | 109 | 184 | 52 | 25 | 48 | 59 |
+| | Picard | 316 | 96 | 49 | 59 | 112 | 184 | 52 | 25 | 48 | 59 |
+| | transanno | 274 | 66 | 40 | 58 | 110 | 182 | 52 | 25 | 47 | 58 |
+| | Union | 265 | 61 | 37 | 58 | 109 | 187 | 53 | 25 | 48 | 61 |
 | DEL | CrossMap | 103 | 25 | 24 | 10 | 44 | 58 | 13 | 11 | 12 | 22 |
 | | bcftools | 104 | 25 | 25 | 10 | 44 | 57 | 13 | 10 | 12 | 22 |
 | | Picard | 104 | 25 | 25 | 10 | 44 | 57 | 13 | 10 | 12 | 22 |
 | | transanno | 106 | 25 | 26 | 10 | 45 | 57 | 13 | 10 | 12 | 22 |
 | | Union | 103 | 25 | 24 | 10 | 44 | 58 | 13 | 11 | 12 | 22 |
-| INS | CrossMap | 430 | 232 | 75 | 58 | 65 | 399 | 264 | 43 | 55 | 37 |
-| | bcftools | 413 | 237 | 56 | 55 | 65 | 373 | 238 | 55 | 45 | 35 |
-| | Picard | 413 | 237 | 56 | 55 | 65 | 376 | 238 | 56 | 45 | 37 |
-| | transanno | 415 | 239 | 56 | 55 | 65 | 372 | 237 | 56 | 44 | 35 |
-| | Union | 407 | 232 | 55 | 55 | 65 | 376 | 265 | 29 | 45 | 37 |
+| INS | CrossMap | 182 | 36 | 32 | 50 | 64 | 150 | 40 | 28 | 45 | 37 |
+| | bcftools | 165 | 40 | 14 | 47 | 64 | 125 | 39 | 15 | 36 | 35 |
+| | Picard | 165 | 40 | 14 | 47 | 64 | 127 | 39 | 15 | 36 | 37 |
+| | transanno | 166 | 41 | 14 | 47 | 64 | 124 | 39 | 15 | 35 | 35 |
+| | Union | 160 | 36 | 13 | 47 | 64 | 127 | 40 | 14 | 36 | 37 |
 | DUP | CrossMap | 2 | 0 | 0 | 1 | 1 | 2 | 0 | 0 | 0 | 2 |
 | | bcftools | 2 | 0 | 0 | 1 | 1 | 2 | 0 | 0 | 0 | 2 |
 | | Picard | 47 | 31 | 10 | 2 | 4 | 0 | 0 | 0 | 0 | 0 |
@@ -154,39 +161,43 @@ rejected.
 
 | Native-only | CrossMap | bcftools | Picard | transanno | Union |
 | --- | --- | --- | --- | --- | --- |
-| near_same_type | 535 | 519 | 564 | 523 | 512 |
-| filtered_other_build | 45 | 45 | 45 | 45 | 45 |
+| ins_length_unknown | 253 | 253 | 253 | 254 | 252 |
+| near_same_type | 287 | 271 | 316 | 274 | 265 |
+| filtered_other_build | 41 | 41 | 41 | 41 | 41 |
 | other_type_other_build | 134 | 134 | 134 | 134 | 134 |
 | no_hg19_sequence | 542 | 542 | 542 | 541 | 541 |
 | none | 465 | 465 | 466 | 466 | 464 |
-| **Total** | **1,721** | **1,705** | **1,751** | **1,709** | **1,696** |
+| **Total** | **1,722** | **1,706** | **1,752** | **1,710** | **1,697** |
 
 | Lifted-only | CrossMap | bcftools | Picard | transanno | Union |
 | --- | --- | --- | --- | --- | --- |
-| near_same_type | 459 | 432 | 433 | 430 | 436 |
-| filtered_other_build | 55 | 53 | 52 | 52 | 55 |
+| ins_length_unknown | 254 | 253 | 254 | 253 | 254 |
+| near_same_type | 210 | 184 | 184 | 182 | 187 |
+| filtered_other_build | 51 | 49 | 48 | 48 | 51 |
 | other_type_other_build | 94 | 91 | 89 | 90 | 95 |
 | none | 375 | 345 | 352 | 339 | 375 |
-| **Total** | **983** | **921** | **926** | **911** | **961** |
+| **Total** | **984** | **922** | **927** | **912** | **962** |
 
-Native-only reasons other than `near_same_type` are identical across tools:
-they depend on the hg19 calls, not on liftover. Tools differ only in
-`near_same_type`, i.e. calls the tool did not lift or link: Picard +45 (the
-rejected DUPs), CrossMap +17 INS compared with bcftools.
+Native-only reasons other than `near_same_type` differ by at most 2 calls
+between tools: they depend on the hg19 calls, not on liftover. Tools differ
+mainly in `near_same_type`, i.e. calls the tool did not lift or link:
+Picard +45 (the rejected DUPs), CrossMap +17 INS compared with bcftools.
 
 Observations (union) from the links table:
 
 - `no_hg19_sequence`: 284 of 541 lie in 29 clusters of 5 or more calls, at
   hg38 centromere and pericentromere models (chr1, 3, 7, 10, 12, 16, 17, 20,
   22, Y). Includes 92 of the 142 native-only DUPs.
-- `near_same_type`: 407 of 512 native-only are INS; 232 have an hg19 INS at
-  the same base, mostly with a 10-30% different length (SVDB's `sample`
-  profile requires SVLEN ratio >= 0.9). Native-only DELs with a same-type
-  call 101 bp to 1 kb away mostly differ in size (ratio 0.04-0.8).
+- `ins_length_unknown`: 252 native-only INS where one or both calls have
+  no known length ([below](#insertions-with-unknown-length)).
+- `near_same_type`: 160 of 265 native-only are INS; 36 have an hg19 INS at
+  the same base, 23 of them with a similar length (SVLEN ratio >= 0.9).
+  Native-only DELs with a same-type call 101 bp to 1 kb away mostly differ
+  in size (ratio 0.04-0.97, median 0.49).
 - `none`: lower median QUAL than matched calls (588 vs 707), more often
   heterozygous (58% vs 49%) and in flagged regions (21% vs 5%).
 - `other_type_other_build`: mostly BND in the other build; 78% heterozygous.
-- `filtered_other_build`: median QUAL 322.
+- `filtered_other_build`: median QUAL 336.
 
 ## Lift strand (main set)
 
@@ -202,7 +213,8 @@ Observations (union) from the links table:
 | Union | 54 | 17 | 0.315 | 0.945 |
 
 - Of the 37 union lifted-only `-` calls, 29 have no native call within 1 kb
-  (`none`), 6 a filtered one, 2 a same-type call nearby. The low precision
+  (`none`), 6 a filtered one, 1 a same-type call nearby and 1 an
+  unknown-length INS. The low precision
   comes from native having no call there, not from shifted placements.
 - Matched `-` calls are at the exact position (union 16 of 17). CrossMap:
   8 of 13, the other 4 INS from its REF truncation and 1 DEL.
@@ -211,6 +223,35 @@ Observations (union) from the links table:
   bcftools `FLIP` 53), except one bcftools `FLIP` record tagged `+`: an INS
   whose hg19 anchor base sits in a chain gap, rewritten to a multiallelic
   record (refchanged set). No record is left without a strand.
+
+## Genomic context
+
+One GIAB v3.6 context per native call, from its breakpoints (union, main
+set). Shares are of the 1,697 unmatched and 15,783 matched calls; the ratio
+is unmatched share divided by matched share.
+
+| Context | Matched | Unmatched | Matched share | Unmatched share | Ratio | Genome |
+|---|---:|---:|---:|---:|---:|---:|
+| `gaps` | 24 | 282 | 0.15% | 16.62% | 109.28 | 0.37% |
+| `satellites` | 84 | 138 | 0.53% | 8.13% | 15.28 | 2.29% |
+| `false_dup` | 38 | 48 | 0.24% | 2.83% | 11.75 | 0.27% |
+| `segdups` | 577 | 197 | 3.66% | 11.61% | 3.18 | 4.86% |
+| `XY_difficult` | 89 | 16 | 0.56% | 0.94% | 1.67 | 0.26% |
+| `hypervariable` | 95 | 29 | 0.60% | 1.71% | 2.84 | 0.24% |
+| `lowmap_l100` | 2,364 | 175 | 14.98% | 10.31% | 0.69 | 2.48% |
+| `TR_ge10k` | 20 | 18 | 0.13% | 1.06% | 8.37 | 0.03% |
+| `TR_201to10k` | 3,340 | 432 | 21.16% | 25.46% | 1.20 | 0.82% |
+| `TR_51to200` | 3,292 | 92 | 20.86% | 5.42% | 0.26 | 0.76% |
+| `unique` | 5,860 | 270 | 37.13% | 15.91% | 0.43 | 87.62% |
+
+- Unmatched calls are enriched in assembly-related contexts: `gaps`,
+  `satellites`, `false_dup` and `segdups` hold 665 of 1,697 unmatched calls
+  (39.2%) and 4.6% of the matched ones.
+- `TR_201to10k` is the largest unmatched context (432 calls), but nearly as
+  common among matched calls (ratio 1.20). Short tandem repeats
+  (`TR_51to200`) and `unique` sequence are depleted.
+- 270 unmatched calls are in `unique` sequence; 54 of them lie within
+  100 bp of a chain block edge ([Chain context](#chain-context)).
 
 ## REF-changed loci
 
@@ -281,23 +322,23 @@ combined Snakemake comparison rule also completed on both scopes,
 reusing upstream outputs. Matching, coordinates and concordance rates
 were unchanged.
 
-The whole-genome union main set contains 17,480 native calls: 1,696
-unmatched and 15,784 matched. Shares below use those totals as their
+The whole-genome union main set contains 17,480 native calls: 1,697
+unmatched and 15,783 matched. Shares below use those totals as their
 denominators. The ratio is unmatched share divided by matched share.
 
 | Annotation | Native calls | Unmatched | Unmatched share | Matched share | Ratio |
 |---|---:|---:|---:|---:|---:|
 | `chain_edge=0` | 66 | 66 | 3.89% | 0.000% | — |
-| `chain_edge=1-10` | 87 | 84 | 4.95% | 0.019% | 260.58 |
-| `chain_edge=11-100` | 102 | 97 | 5.72% | 0.032% | 180.55 |
-| `chain_edge=101-1k` | 131 | 85 | 5.01% | 0.291% | 17.20 |
-| `chain_edge=>1k` | 17,074 | 1,344 | 79.25% | 99.658% | 0.80 |
-| `chain_nested=0` | 17,271 | 1,516 | 89.39% | 99.816% | 0.90 |
-| `chain_nested=1` | 187 | 158 | 9.32% | 0.184% | 50.70 |
-| `chain_inverted=0` | 17,351 | 1,582 | 93.28% | 99.905% | 0.93 |
-| `chain_inverted=1` | 107 | 92 | 5.42% | 0.095% | 57.08 |
-| `chain_fix_alt=0` | 16,144 | 1,364 | 80.42% | 93.639% | 0.86 |
-| `chain_fix_alt=1` | 1,336 | 332 | 19.58% | 6.361% | 3.08 |
+| `chain_edge=1-10` | 87 | 84 | 4.95% | 0.019% | 260.41 |
+| `chain_edge=11-100` | 102 | 97 | 5.72% | 0.032% | 180.43 |
+| `chain_edge=101-1k` | 131 | 85 | 5.01% | 0.291% | 17.19 |
+| `chain_edge=>1k` | 17,074 | 1,345 | 79.26% | 99.658% | 0.80 |
+| `chain_nested=0` | 17,271 | 1,517 | 89.39% | 99.816% | 0.90 |
+| `chain_nested=1` | 187 | 158 | 9.31% | 0.184% | 50.67 |
+| `chain_inverted=0` | 17,351 | 1,583 | 93.28% | 99.905% | 0.93 |
+| `chain_inverted=1` | 107 | 92 | 5.42% | 0.095% | 57.04 |
+| `chain_fix_alt=0` | 16,144 | 1,364 | 80.38% | 93.645% | 0.86 |
+| `chain_fix_alt=1` | 1,336 | 333 | 19.62% | 6.355% | 3.09 |
 
 Unassessed annotations are omitted from the strata but remain in the
 overall matched and unmatched denominators. A dash indicates a zero
@@ -322,7 +363,7 @@ from far (>100 bp) calls. Values are unmatched/native calls.
 | hypervariable | 12/12 | 17/112 |
 | lowmap_l100 | 24/24 | 151/2,515 |
 | satellites | 12/12 | 121/205 |
-| segdups | 35/40 | 161/734 |
+| segdups | 35/40 | 162/734 |
 | unique | 54/55 | 216/6,075 |
 
 In unique context, 54 of 55 near-edge calls are unmatched (98.18%),
@@ -407,7 +448,7 @@ insertions have a lower match rate than known-length insertions:
 
 | Native insertion length | Calls | Matched | Native-only | Recall |
 |---|---:|---:|---:|---:|
-| Known | 7,204 | 6,680 | 524 | 0.9273 |
+| Known | 7,204 | 6,679 | 525 | 0.9271 |
 | Unknown | 2,048 | 1,625 | 423 | 0.7935 |
 
 The new reason explains 252 native-only calls: 248 previously labelled
@@ -421,12 +462,12 @@ main set:
 | Reason | Native-only | Lifted-only IDs |
 |---|---:|---:|
 | `ins_length_unknown` | 252 | 254 |
-| `near_same_type` | 264 | 186 |
+| `near_same_type` | 265 | 187 |
 | `filtered_other_build` | 41 | 51 |
 | `other_type_other_build` | 134 | 95 |
 | `no_hg19_sequence` | 541 | — |
 | `none` | 464 | 375 |
-| **Total** | **1,696** | **961** |
+| **Total** | **1,697** | **962** |
 
 Matching, coordinates and concordance rates are unchanged. The new reason
 separates unknown-length insertions from the remaining discordance.
