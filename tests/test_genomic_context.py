@@ -112,14 +112,15 @@ class GenomicContextTest(unittest.TestCase):
             self.assertEqual(row["unmatched_vs_matched"], cn.NA)
 
     def test_strata_include_assessed_context_only(self):
-        row = {
+        row = dict.fromkeys(cn.COLUMNS, cn.NA)
+        row.update({
             "svtype": "DEL",
             "size_bin": "50-100",
             "precision": "precise",
             "in_region": 0,
             "lift_strand": cn.NA,
             "context": "satellites",
-        }
+        })
         self.assertIn("context=satellites", cn.strata(row))
 
         row["context"] = cn.NA

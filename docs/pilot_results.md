@@ -272,6 +272,121 @@ one has a native link and is not counted as an expected absence. On the
 dev set, 10 of 18 union lifted-only IDs are expected absences, leaving
 8.
 
+## Chain context
+
+Chain context was evaluated on HG002 chromosomes 14, 21 and Y, then
+whole genome, using the existing comparison inputs. All 42 chain-context
+tests and all 61 tests for the combined implementation passed. The
+combined Snakemake comparison rule also completed on both scopes,
+reusing upstream outputs. Matching, coordinates and concordance rates
+were unchanged.
+
+The whole-genome union main set contains 17,480 native calls: 1,696
+unmatched and 15,784 matched. Shares below use those totals as their
+denominators. The ratio is unmatched share divided by matched share.
+
+| Annotation | Native calls | Unmatched | Unmatched share | Matched share | Ratio |
+|---|---:|---:|---:|---:|---:|
+| `chain_edge=0` | 66 | 66 | 3.89% | 0.000% | — |
+| `chain_edge=1-10` | 87 | 84 | 4.95% | 0.019% | 260.58 |
+| `chain_edge=11-100` | 102 | 97 | 5.72% | 0.032% | 180.55 |
+| `chain_edge=101-1k` | 131 | 85 | 5.01% | 0.291% | 17.20 |
+| `chain_edge=>1k` | 17,074 | 1,344 | 79.25% | 99.658% | 0.80 |
+| `chain_nested=0` | 17,271 | 1,516 | 89.39% | 99.816% | 0.90 |
+| `chain_nested=1` | 187 | 158 | 9.32% | 0.184% | 50.70 |
+| `chain_inverted=0` | 17,351 | 1,582 | 93.28% | 99.905% | 0.93 |
+| `chain_inverted=1` | 107 | 92 | 5.42% | 0.095% | 57.08 |
+| `chain_fix_alt=0` | 16,144 | 1,364 | 80.42% | 93.639% | 0.86 |
+| `chain_fix_alt=1` | 1,336 | 332 | 19.58% | 6.361% | 3.08 |
+
+Unassessed annotations are omitted from the strata but remain in the
+overall matched and unmatched denominators. A dash indicates a zero
+matched-share denominator.
+
+Native calls within 100 bp of a block edge are unmatched in 247 of 255
+cases (96.86%). Longer spanning chains identify 187 nested calls,
+including 158 unmatched calls. These annotations overlap and do not
+establish that each unmatched call is caused by an assembly difference.
+
+Crossing genomic context with edge distance separates near (≤100 bp)
+from far (>100 bp) calls. Values are unmatched/native calls.
+
+| Genomic context | Near | Far |
+|---|---:|---:|
+| TR_201to10k | 52/53 | 380/3,719 |
+| TR_51to200 | 24/25 | 68/3,359 |
+| TR_ge10k | — | 18/38 |
+| XY_difficult | 1/1 | 15/104 |
+| false_dup | 9/9 | 39/77 |
+| gaps | 24/24 | 243/267 |
+| hypervariable | 12/12 | 17/112 |
+| lowmap_l100 | 24/24 | 151/2,515 |
+| satellites | 12/12 | 121/205 |
+| segdups | 35/40 | 161/734 |
+| unique | 54/55 | 216/6,075 |
+
+In unique context, 54 of 55 near-edge calls are unmatched (98.18%),
+compared with 216 of 6,075 far-edge calls (3.56%). A dash means no
+native calls in that stratum.
+
+Five unique-context native-only insertions were inspected using adjacent
+chain blocks and local hg19/hg38 reference sequence. Coordinates below
+are 1-based hg38 positions. Inserted sequence excludes the VCF anchor.
+
+| Locus | INS length (bp) | Reference evidence |
+|---|---:|---|
+| chr1:13470159 | unknown (290 + N + 229) | 11 bp from a block edge; adjacent reference gaps are 4 bp in both assemblies. This gap does not explain the insertion. |
+| chr1:147489693 | 72 | The complete insertion exactly matches the 72-bp hg19 segment absent from hg38 between adjacent blocks. |
+| chr1:149920128 | 341 | The complete insertion exactly matches the 341-bp hg19 segment absent from hg38 between adjacent blocks. |
+| chr2:171976066 | unknown (451 + N + 564) | Adjacent blocks enclose 8,427 bp present in hg19 and absent from hg38. The left assembled end exactly matches the start of that segment and the right end exactly matches its end. |
+| chr2:241805110 | 142 | The complete insertion exactly matches the 142-bp hg19 segment absent from hg38 between adjacent blocks. |
+
+Two of the five are unknown-length insertions (`LEFT + NNNNN + RIGHT`), so
+their ALT length is not the insertion length and each assembled end is
+compared separately.
+
+In four of the five, the inserted sequence (for chr2:171976066, its two
+assembled ends) matches an hg19 segment that is absent from hg38. This
+explains why only the native call exists. chr1:13470159 remains
+unresolved. This inspection does not change their matching or
+`diff_reason`.
+
+Reverse-chain orientation differs from `LIFT_STRAND` in 22 per-tool link
+rows, representing 17 distinct source/placement combinations. The
+derived union contributes another 15 rows and is excluded below to avoid
+counting it as a fifth tool. For reverse-chain orientation, `+` is
+non-inverted and `-` is inverted. Placement coordinates are 1-based hg38
+POS–END.
+
+| Tool | Set | Source ID | hg38 placement | `LIFT_STRAND` | Reverse-chain orientation |
+|---|---|---|---|---|---|
+| CrossMap | main | `2_90481871_DEL_90484916` | chr2:87394150–87397195 | - | + |
+| CrossMap | main | `2_90478750_DEL_90479028` | chr2:87404035–87404313 | - | + |
+| CrossMap | main | `9_43710465_INS_43710465` | chr9:67083506–67083506 | + | - |
+| CrossMap | main | `22_16507316_INS_16507316` | chr22:15470645–15470645 | - | + |
+| CrossMap | main | `22_16347209_INS_16347240` | chr22:15630754–15630754 | - | + |
+| CrossMap | refchanged | `1_149613903_INS_149613903` | chr1:120950577–120950577 | + | - |
+| bcftools | main | `9_43710465_INS_43710465` | chr9:67083506–67083506 | + | - |
+| bcftools | main | `22_16347209_INS_16347240` | chr22:15630723–15630753 | - | + |
+| bcftools | refchanged | `1_149613903_INS_149613903` | chr1:120950588–120950588 | + | - |
+| bcftools | refchanged | `14_22578791_INS_22578791` | chr14:22110823–22110834 | + | - |
+| bcftools | refchanged | `17_35071989_INS_35071990` | chr17:36715544–36715674 | + | - |
+| bcftools | refchanged | `17_35427968_INS_35427968` | chr17:37070986–37070986 | + | - |
+| bcftools | refchanged | `X_46810804_INS_46810804` | chrX:46971305–46971553 | + | - |
+| Picard | main | `1_144609982_INS_144609982` | chr1:149087268–149087268 | - | + |
+| Picard | main | `9_43710465_INS_43710465` | chr9:67083506–67083506 | + | - |
+| Picard | main | `22_16347209_INS_16347240` | chr22:15630723–15630753 | - | + |
+| Picard | refchanged | `1_149613903_INS_149613903` | chr1:120950577–120950577 | + | - |
+| transanno | main | `9_43710465_INS_43710465` | chr9:42103907–42103907 | - | + |
+| transanno | main | `14_19552703_DEL_19552749` | chr14:19434949–19434995 | - | + |
+| transanno | main | `22_16347209_INS_16347240` | chr22:15630723–15630753 | - | + |
+| transanno | refchanged | `17_35071989_INS_35071990` | chr17:36715674–36715674 | + | - |
+| transanno | refchanged | `17_35427968_INS_35427968` | chr17:37070676–37071019 | + | - |
+
+The two orientations describe different chain selections. Reverse-chain
+orientation does not alter the strand used by liftover or the
+source-haplotype classification.
+
 ## Open points
 
 - No hg38 centromere flag yet; `no_hg19_sequence` is the proxy.

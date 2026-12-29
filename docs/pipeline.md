@@ -186,3 +186,36 @@ about 2–3 minutes on 8 cores.
 | `REFCHANGED_BY` | refchanged set: tools that flagged the ID |
 | `HG38_REF` | Shared `swap`, `third_allele` or `undetermined` label; also attached to each per-tool REF-changed comparison record |
 | `CUPs` / `DISCREPs` | hg38 region overlap flags (`CENTEL`, `SEGDUP` are on the hg19 source only) |
+
+## Chain context
+
+The chain-context step relates differences between native and lifted calls
+to local assembly differences ([plan.md](plan.md), Step 5). It annotates the
+comparison links with distances to chain block edges, chain scores,
+orientation, nesting and overlap with hg38 fix-patch or ALT placements.
+
+Prepare the placement BED from the UCSC hg38 `altLocations` and
+`fixLocations` tables:
+
+```bash
+regions/build_fix_alt.sh /ref
+```
+
+The script downloads both tables, writes `hg38.fix_alt.bed.gz` and records
+the download date in its header. BED coordinates are 0-based, half-open.
+No net file or tabix index is required.
+
+Enable chain context in the run config:
+
+```yaml
+ref:
+  hg38ToHg19_chain: /ref/hg38ToHg19.over.chain.gz
+regions:
+  fix_alt: /ref/hg38.fix_alt.bed.gz
+```
+
+The reverse chain has hg38 as its first assembly. The fix/ALT BED is
+optional and accepts plain or gzip-compressed files. Both configured
+files are comparison inputs and are recorded in `provenance.tsv`.
+Leave the reverse chain null to disable chain annotations.
+See [comparison.md](comparison.md#chain-context) for columns and strata.

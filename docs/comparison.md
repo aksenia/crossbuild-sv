@@ -201,6 +201,66 @@ once, as matched if any of its rows is matched.
 Unmatched columns are `.` for `set=refchanged`, `side=native` (no
 native-only there); ratios are `.` for context `.` or a zero denominator.
 
+## Chain context
+
+With `--hg38-chain`, the comparison annotates hg38 breakpoints using a
+reverse hg38-to-hg19 chain. Lookup uses `ChainIndex` from `finalize_sv.py`.
+`--fix-alt-bed` optionally adds hg38 fix-patch and ALT placement overlap.
+
+The forward hg19-to-hg38 chain and `LIFT_STRAND` describe the liftover
+placement. The reverse hg38-to-hg19 chain describes assembly context at
+the hg38 breakpoint. These chains can select different alignments;
+reverse-chain orientation does not replace `LIFT_STRAND`.
+
+Columns use `nat_chain_` for native calls and `lift_chain_` for lifted
+placements:
+
+| Suffix | Meaning |
+|---|---|
+| `edge_dist` | Minimum breakpoint distance to a selected chain block's first or last base |
+| `nested` | 1 if another chain covering POS has a longer span, otherwise 0 |
+| `inverted` | 1 if the chain selected at POS has reverse orientation, otherwise 0 |
+| `fix_alt` | 1 if a breakpoint overlaps a fix/ALT interval, otherwise 0; `.` without the BED |
+| `score` | Score of the chain selected at POS; columns present only when enabled |
+
+At each breakpoint, select the highest-score chain with a covering
+block; otherwise use the innermost covering chain span. INS uses POS;
+DEL/DUP/INV use POS and END. Confidence intervals do not widen the
+breakpoints. Nesting, inversion and score describe POS.
+
+Fix/ALT overlap uses breakpoint bases, not the interval between them.
+BED coordinates are 0-based, half-open.
+
+Without a reverse chain, the eight standard columns are `.` and score
+columns are omitted. Missing calls have `.` annotations. Without chain
+coverage, edge distance, nesting, inversion and score are `.`; fix/ALT
+overlap is assessed independently.
+
+Metrics use native annotations when a native call is present, otherwise
+the lifted placement. Strata are `chain_edge=<bin>`,
+`chain_nested=0|1`, `chain_inverted=0|1` and `chain_fix_alt=0|1`.
+Edge bins are `0`, `1-10`, `11-100`, `101-1k`, `>1k`.
+
+With genomic context, `context=<label>|chain_edge=near|far` uses
+near ≤100 bp and far >100 bp. Unassessed values have no stratum.
+Scores remain numeric annotations. Counts, rates and cohort pooling
+use the existing comparison and aggregation functions.
+
+Report each chain stratum using the share of unmatched calls and the
+share of matched calls. For native calls, these are `native_only` in the
+stratum divided by total `native_only`, and `matched_native_ids` in the
+stratum divided by total `matched_native_ids`. Their ratio measures
+enrichment among unmatched calls.
+
+Report `context=<label>|chain_edge=near|far` as unmatched calls divided
+by native calls in each crossed stratum. Use counts from the same tool
+and set throughout. A ratio with a zero denominator is unassessed.
+
+Chain context identifies associations with unmatched calls. It does not
+change matching or assign an expected-absence reason. Edge proximity,
+nesting, inversion and fix/ALT overlap are overlapping annotations, so
+their counts must not be added as distinct explained calls.
+
 ## Cohort metrics: `liftover/aggregate.py`
 
 Pools the per-sample `metrics.tsv` files into one table of the same long
