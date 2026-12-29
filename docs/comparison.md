@@ -46,6 +46,7 @@ through the UCSC chain. The first reason that applies wins:
 | `diff_reason` | meaning |
 |---|---|
 | `hg38_ref_matches_sample` | lifted-only, `set=refchanged`: `HG38_REF=swap` and the source GT is homozygous for the matching ALT, so both copies match hg38 REF and no native call is expected |
+| `ins_length_unknown` | an unmatched INS has another INS in the other build within 25 bp, and either sequence ALT contains N; checked before `near_same_type` |
 | `near_same_type` | a PASS call of the same SVTYPE is there, but SVDB did not link it (offset, size, or for INS a different inserted sequence) |
 | `filtered_other_build` | a same-SVTYPE call is there, but not PASS |
 | `other_type_other_build` | only calls of another SVTYPE (often BND) |
@@ -99,6 +100,7 @@ One row per (tool, set, link). `.` = not applicable / missing.
 | `native_context` | Context at the native hg38 breakpoints; `.` if absent or unassessed |
 | `lifted_context` | Context at the lifted hg38 breakpoints, from the merged record of the placement (same key as `lift_strand`); `.` if absent or unassessed |
 | `context` | Native context when a native call is present; otherwise lifted context |
+| `ins_length` | `known` or `unknown` for INS, taken from the native call when present, otherwise the source call; `.` for other SV types |
 
 ### Optional genomic context
 
@@ -147,6 +149,9 @@ Strata: `all`, `svtype=`, `size=`, `precision=`, `region=any|none`,
 `svtype` crossed with size bin (e.g. `svtype=DEL|size=1k-10k`), and
 `strand=+|-` (lifted calls only: no recall or `native_only_*` metrics) and,
 with genomic context, `context=<label>` (assessed rows only).
+
+INS rows also use `ins_length=known|unknown`, where N bases in a
+sequence ALT mark an unknown insertion length.
 
 | metric | meaning |
 |---|---|
@@ -260,6 +265,75 @@ Chain context identifies associations with unmatched calls. It does not
 change matching or assign an expected-absence reason. Edge proximity,
 nesting, inversion and fix/ALT overlap are overlapping annotations, so
 their counts must not be added as distinct explained calls.
+
+## Same-site insertion pairs
+
+`liftover/insertion_pairs.py` pairs known-length native-only insertions
+from `tool=union`, `set=main` with known-length main-set lifted insertions
+on the same hg38 chromosome within 25 bp. The shorter insertion must be
+70–90% of the longer insertion. The lifted insertion may already be
+matched to another native call.
+
+Run `liftover/insertion_pairs.py` after comparison, using the prepared native
+VCF, normalized per-tool VCFs and comparison links. The script uses existing
+main-set membership and excludes REF-changed records. It requires Truvari,
+which is already installed in the pipeline image.
+
+```bash
+python3 liftover/insertion_pairs.py \
+    --links comparison/HG002.links.tsv.gz \
+    --native comparison/native/HG002.hg38.vcf.gz \
+    --tool-vcf \
+        crossmap=liftover/crossmap/HG002.hg38.vcf.gz \
+        bcftools=liftover/bcftools/HG002.hg38.vcf.gz \
+        picard=liftover/picard/HG002.hg38.vcf.gz \
+        transanno=liftover/transanno/HG002.hg38.vcf.gz \
+    --repeats /ref/simpleRepeat.txt.gz \
+    --output comparison/HG002.insertion_pairs.tsv
+```
+
+The repeat input is the UCSC hg38 `simpleRepeat` table, including its bin
+column, rather than a BED file. It can be plain text or gzip-compressed.
+Include the tools available in the run in `--tool-vcf`.
+
+The output contains one row per tool, candidate pair and overlapping repeat
+annotation. Pairs without a repeat overlap are retained with `.` in the
+repeat columns.
+
+| Column | Meaning |
+|---|---|
+| `tool` | Tool that produced the lifted insertion |
+| `native_id`, `source_id` | Stamped native hg38 and source hg19 IDs |
+| `chrom`, `pos` | Native hg38 chromosome and 1-based VCF position |
+| `lift_pos` | Lifted hg38 position, within 25 bp of the native position |
+| `nat_svlen`, `lift_svlen` | Native and lifted insertion lengths in bp |
+| `size_ratio` | Shorter insertion length / longer insertion length |
+| `d_svlen` | Lifted − native insertion length |
+| `native_N`, `lifted_N` | Number of N bases in each extracted insertion sequence; `.` if unavailable |
+| `seqsim` | Truvari sequence similarity after shared VCF padding is removed; `.` if either sequence is unavailable |
+| `repeat_start`, `repeat_end` | Repeat interval in 0-based, half-open hg38 coordinates |
+| `period` | Repeat-unit length in bp |
+| `ref_copies` | Repeat copy number in the reference genome |
+| `motif` | Repeat sequence from the catalog |
+| `delta_copies` | `d_svlen / period` |
+| `motif_remainder` | `abs(d_svlen) % period`; 0 means the length difference is a whole number of repeat units |
+
+Repeat overlap is assessed at the VCF anchor:
+`repeat_start <= POS−1 < repeat_end`. All overlapping annotations are
+retained. Reference copy number describes the reference genome, not the
+sample allele.
+
+Sequence similarity is calculated only when both insertions can be
+extracted from sequence-resolved alleles. Symbolic, multiallelic and
+complex alleles receive `.`. Insertions with N in their sequence ALT are
+excluded from length, motif and sequence-similarity comparisons.
+
+A candidate pair can appear under several tools or repeat annotations.
+For counts of distinct native/source pairs, deduplicate by native ID
+and source ID. A whole-motif length difference alone does not establish
+that the calls represent the same allele. The script writes a separate
+analysis table; existing matches and concordance metrics remain unchanged.
+Results are in [pilot_results.md](pilot_results.md#insertions-with-unknown-length).
 
 ## Cohort metrics: `liftover/aggregate.py`
 

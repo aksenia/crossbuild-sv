@@ -387,6 +387,87 @@ The two orientations describe different chain selections. Reverse-chain
 orientation does not alter the strand used by liftover or the
 source-haplotype classification.
 
+## Insertions with unknown length
+
+DRAGEN can report an insertion it could not assemble through as
+`LEFT_SVINSSEQ + NNNNN + RIGHT_SVINSSEQ`, without SVLEN. The five N bases
+represent a middle of unknown length. ALT length is therefore not the
+insertion length, and these calls are excluded from length, motif and
+sequence-similarity comparisons.
+
+The comparison assigns `diff_reason=ins_length_unknown` to an unmatched
+INS when another INS is present in the other build within 25 bp and
+either sequence ALT contains N. Without that nearby partner, the existing
+reason is retained.
+
+### Agreement by insertion length
+
+The whole-genome HG002 union contains 9,252 native insertions. Unknown-length
+insertions have a lower match rate than known-length insertions:
+
+| Native insertion length | Calls | Matched | Native-only | Recall |
+|---|---:|---:|---:|---:|
+| Known | 7,204 | 6,680 | 524 | 0.9273 |
+| Unknown | 2,048 | 1,625 | 423 | 0.7935 |
+
+The new reason explains 252 native-only calls: 248 previously labelled
+`near_same_type` and four labelled `filtered_other_build`.
+
+### Unmatched calls
+
+The revised whole-genome union counts below cover all SV types in the
+main set:
+
+| Reason | Native-only | Lifted-only IDs |
+|---|---:|---:|
+| `ins_length_unknown` | 252 | 254 |
+| `near_same_type` | 264 | 186 |
+| `filtered_other_build` | 41 | 51 |
+| `other_type_other_build` | 134 | 95 |
+| `no_hg19_sequence` | 541 | — |
+| `none` | 464 | 375 |
+| **Total** | **1,696** | **961** |
+
+Matching, coordinates and concordance rates are unchanged. The new reason
+separates unknown-length insertions from the remaining discordance.
+
+### Repeat-length candidates
+
+The repeat analysis used known-length, main-set insertions within 25 bp,
+with the shorter insertion measuring 70–90% of the longer insertion.
+Unknown-length insertions and REF-changed records were excluded.
+
+| Result | Distinct native/source pairs |
+|---|---:|
+| Passed position and length filters | 18 |
+| Overlapped a tandem repeat | 16 |
+| Had a whole-motif length difference | 9 |
+| Had extractable sequences for similarity comparison | 12 |
+| Had both a whole-motif difference and a sequence comparison | 6 |
+
+The 18 pairs involve 17 native calls. Counts collapse tools and overlapping
+repeat annotations by native ID and source ID. Motif and reference copy
+number come from the UCSC hg38 `simpleRepeat` catalog; sequence similarity
+uses Truvari 5.3.0 after shared VCF padding is removed.
+
+Of the nine pairs with a whole-motif length difference, five qualify only
+through a 2 bp repeat unit, where any even length difference passes. Four
+pairs have a longer unit (4, 8, 17 and 25 bp) and are the stronger
+candidates.
+
+Unknown length explains most of the original same-site discrepancy.
+The remaining known-length pairs are candidates for repeat-length
+variation, but a whole-motif difference alone does not establish that
+they represent the same allele. No additional repeat-specific
+`diff_reason` is assigned.
+
+### Validation
+
+The comparison and repeat analysis were run on chromosomes 14, 21 and Y,
+then whole genome, using the existing normalized calls and SVDB links.
+All 40 tests passed, including the unknown-length and boundary cases.
+Existing matching and concordance metrics were preserved.
+
 ## Open points
 
 - No hg38 centromere flag yet; `no_hg19_sequence` is the proxy.

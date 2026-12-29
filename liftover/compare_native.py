@@ -42,7 +42,7 @@ NA = '.'
 # matching reason wins (see OtherBuild.explain).
 NEAR_WINDOW = 1000
 HG38_REF_MATCH_REASON = 'hg38_ref_matches_sample'
-REASONS = (HG38_REF_MATCH_REASON, 'near_same_type', 'filtered_other_build',
+REASONS = (HG38_REF_MATCH_REASON, 'ins_length_unknown', 'near_same_type', 'filtered_other_build',
            'other_type_other_build', 'no_hg19_sequence', 'none')
 OFFSET_BINS = [(0, '0'), (10, '1-10'), (100, '11-100'), (1000, '101-1k'), (float('inf'), '>1k')]
 
@@ -59,7 +59,7 @@ COLUMNS = [
     'chrom_match', 'svtype_match', 'gt_match', 'closest_tool',
     'diff_reason', 'nearest_dist', 'nearest_size_ratio',
     'svtype', 'size_bin', 'in_region', 'precision', 'lift_strand',
-    'native_context', 'lifted_context', 'context',
+    'native_context', 'lifted_context', 'context', 'ins_length',
     *(f'{side}_chain_{field}' for side in ('nat', 'lift') for field in CHAIN_FIELDS),
 ]
 
@@ -154,6 +154,12 @@ def norm_gt(gt):
     return '/'.join(sorted(gt.replace('|', '/').split('/'))) if gt != NA else NA
 
 
+def unknown_ins(r):
+    """N bases in a sequence ALT mark an insertion whose middle has unknown length."""
+    return (r['info'].get('SVTYPE') == 'INS' and not r['alt'].startswith('<')
+            and 'N' in r['alt'].upper())
+
+
 def ci(r, key):
     try:
         lo, hi = (int(x) for x in r['info'][key].split(','))
@@ -231,7 +237,7 @@ class OtherBuild:
     """
 
     def __init__(self, calls):
-        """calls: iterable of (chrom, pos, filter, svtype, svlen)."""
+        """calls: iterable of (chrom, pos, filter, svtype, svlen, unknown_ins)."""
         self.calls = defaultdict(list)
         for chrom, *rest in calls:
             self.calls[bare_contig(chrom)].append(tuple(rest))
@@ -245,12 +251,15 @@ class OtherBuild:
         return self.calls[c][bisect.bisect_left(starts, pos - NEAR_WINDOW):
                              bisect.bisect_right(starts, pos + NEAR_WINDOW)] if starts else []
 
-    def explain(self, chrom, pos, svtype, svlen):
+    def explain(self, chrom, pos, svtype, svlen, unknown=False):
         """(reason, nearest_dist, nearest_size_ratio); the last two only for near_same_type."""
         hits = self.near(chrom, pos)
+        if svtype == 'INS' and any(h[2] == 'INS' and abs(h[0] - pos) <= 25
+                                   and (unknown or h[4]) for h in hits):
+            return 'ins_length_unknown', NA, NA
         same = [h for h in hits if h[2] == svtype and h[1] in ('PASS', '.')]
         if same:
-            p, _, _, n = min(same, key=lambda h: abs(h[0] - pos))
+            p, _, _, n, _ = min(same, key=lambda h: abs(h[0] - pos))
             ratio = round(min(svlen, n) / max(svlen, n), 3) if svlen and n else NA
             return 'near_same_type', abs(p - pos), ratio
         if any(h[2] == svtype for h in hits):
@@ -261,7 +270,7 @@ class OtherBuild:
 
 
 def raw_calls(path, chains=None):
-    """(chrom, pos, filter, svtype, svlen) per record; hg19 records lifted by POS through chains."""
+    """Raw call and unknown-length flag; hg19 POS is lifted through chains."""
     for r in records(path):
         chrom, pos = r['chrom'], r['pos']
         if chains:
@@ -269,7 +278,7 @@ def raw_calls(path, chains=None):
             if not hit:
                 continue
             chrom, pos = hit
-        yield chrom, pos, r['filter'], r['info'].get('SVTYPE', NA), svlen_of(r)
+        yield chrom, pos, r['filter'], r['info'].get('SVTYPE', NA), svlen_of(r), unknown_ins(r)
 
 
 class Hg19Coverage:
@@ -433,10 +442,13 @@ class Builder:
             row['svtype'] = ref['info'].get('SVTYPE', NA)
             row['size_bin'] = size_bin(svlen_of(ref))
             row['precision'] = 'imprecise' if 'IMPRECISE' in ref['info'] else 'precise'
+            if row['svtype'] == 'INS':
+                row['ins_length'] = 'unknown' if unknown_ins(ref) else 'known'
         row['in_region'] = int(any(regions))
 
         if cls == 'native_only':
-            why = self.hg19.explain(nat['chrom'], nat['pos'], row['nat_svtype'], row['nat_svlen'])
+            why = self.hg19.explain(nat['chrom'], nat['pos'], row['nat_svtype'], row['nat_svlen'],
+                                   row['ins_length'] == 'unknown')
             if why[0] == 'none' and (nat['chrom'], nat['pos']) not in self.hg19_coverage:
                 why = ('no_hg19_sequence', NA, NA)
         elif cls == 'lifted_only':
@@ -445,7 +457,8 @@ class Builder:
                     and norm_gt(row['src_gt']) == f'{source_alt_index}/{source_alt_index}'):
                 why = (HG38_REF_MATCH_REASON, NA, NA)
             else:
-                why = self.hg38.explain(row['lift_chrom'], row['lift_pos'], row['src_svtype'], svlen)
+                why = self.hg38.explain(row['lift_chrom'], row['lift_pos'], row['src_svtype'], svlen,
+                                        row['ins_length'] == 'unknown')
         if cls != 'matched':
             row.update(zip(('diff_reason', 'nearest_dist', 'nearest_size_ratio'), why))
         row['context'] = row['native_context'] if nat else row['lifted_context']
@@ -589,7 +602,8 @@ def rate(num, den):
 
 def strata(row):
     yield 'all'
-    for col, name in (('svtype', 'svtype'), ('size_bin', 'size'), ('precision', 'precision')):
+    for col, name in (('svtype', 'svtype'), ('size_bin', 'size'), ('precision', 'precision'),
+                      ('ins_length', 'ins_length')):
         if row[col] != NA:
             yield f'{name}={row[col]}'
     # crossed stratum: size bins mean different things per SV type
