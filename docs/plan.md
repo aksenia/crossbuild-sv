@@ -298,14 +298,65 @@ are one repeat expansion assembled to different lengths.
 
 ## Step 4. AnnotSV
 
-Goal: functional and population context of unmatched calls.
+Goal: find out whether an SV keeps its functional annotation when it is
+lifted from hg19 to hg38, and where the differences come from.
 
-- AnnotSV on native and lifted hg38 calls (genes, exons, gnomAD-SV/DGV
-  frequency, known pathogenic/benign SVs, ACMG-like class), joined by ID on
-  full rows.
-- Do unmatched calls hit exons or disease genes? Are they mostly common? Do
-  matched pairs get the same class?
-- Large annotation download; run as a separate container step.
+### Gap
+
+The comparison so far is about coordinates: 99.9% of source calls are
+lifted, 94% of lifted calls match a native call, 98.8% of those at the exact
+position. It does not say what this means for interpretation:
+
+- An exact placement can still get a different annotation, because gene
+  models, population databases and curated regions differ between builds.
+- A shifted placement can be harmless if it hits the same gene and exon.
+- 962 lifted-only and 1,697 native-only calls are counted and placed in a
+  genomic context, but it is not known whether they affect genes.
+
+Differences caused by the annotation data are part of the result. A user who
+moves from hg19 to hg38 sees all of them together.
+
+### Call sets
+
+| Call set | Build | Joined by |
+| --- | --- | --- |
+| source (cleaned) | GRCh37 | source ID |
+| lifted, merged | GRCh38 | source ID and placement |
+| lifted, REF-changed | GRCh38 | source ID and placement |
+| native (cleaned) | GRCh38 | native ID, linked to lifted calls by `links.tsv.gz` |
+
+A source ID can have several hg38 placements (tools disagree for 9.6% of
+lifted calls), so source to lifted is one to many.
+
+### Comparisons
+
+| Comparison | Shows |
+| --- | --- |
+| source vs lifted, all | total change in annotation after liftover |
+| source vs lifted, placement equal to native | change due to the build and its annotation data, as the placement is confirmed |
+| lifted vs native, matched | change due to the calls, as build and annotation data are the same |
+| lifted-only, native-only vs matched | what liftover adds without support, and what it misses |
+
+### Questions
+
+1. How many calls keep their genes, coding overlap, disease gene status,
+   known benign or pathogenic overlap, and ACMG class? By SVTYPE, size and
+   genomic context.
+2. Which differences remain when the placement is confirmed by a native
+   call, and which annotation source do they come from?
+3. When tools place a call differently, does the annotation differ?
+4. Do lifted-only and native-only calls affect coding sequence or disease
+   genes more or less often than matched calls? Are they known common SVs?
+5. Which annotations sit on REF-changed calls where no hg38 variant is
+   expected (`hg38_ref_matches_sample`)? These would mislead.
+
+ACMG class exists for DEL and DUP only. INS, about half of the calls, are
+compared on genes, coding overlap and known benign or pathogenic overlap.
+
+In a cohort, the same tables show genes whose annotation is repeatedly lost
+or changed.
+
+Technical specification: issue #5.
 
 ## Step 5. Chain context
 
