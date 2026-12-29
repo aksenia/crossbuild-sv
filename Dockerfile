@@ -19,10 +19,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Versions are pinned: an unpinned CrossMap once rejected most sequence-resolved
 # DELs as Fail(REF==ALT). setuptools<81 keeps pkg_resources for CrossMap;
-# svdb and truvari build with Cython/numpy without build isolation.
-RUN python -m pip install --no-cache-dir --upgrade pip "setuptools==80.10.2" wheel Cython numpy \
+# svdb and truvari build with Cython/numpy without build isolation. rapidfuzz
+# is SVDB's insertion sequence comparison, so it can change INS matching.
+RUN python -m pip install --no-cache-dir --upgrade pip "setuptools==80.10.2" wheel Cython==3.3.2 numpy==2.4.6 \
     && python -m pip install --no-cache-dir --no-build-isolation \
-        CrossMap==0.7.3 edlib==1.3.9.post1 pysam snakemake==8.30.0 svdb==2.12.0 truvari==5.3.0
+        CrossMap==0.7.3 edlib==1.3.9.post1 pysam rapidfuzz==3.14.7 snakemake==8.30.0 svdb==2.12.0 truvari==5.3.0
 
 # bcftools with the freeseek liftover plugin
 RUN wget -q "https://github.com/samtools/bcftools/releases/download/${BCFTOOLS_VERSION}/bcftools-${BCFTOOLS_VERSION}.tar.bz2" \
