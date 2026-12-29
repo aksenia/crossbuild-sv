@@ -2,7 +2,7 @@
 from unittest import TestCase
 from unittest.mock import patch
 
-from liftover.classify_refchanged import haplotype_state, UNKNOWN
+from liftover.classify_refchanged import allele_lengths, haplotype_state, UNKNOWN
 from tests.test_hg38_ref_rule import build_cases, P
 
 
@@ -29,6 +29,10 @@ class RefChangedTest(TestCase):
                     chrom='chr1', pos=P, flank=50, min_margin=5, max_divergence=0.2)
         args.update(changes)
         return haplotype_state(**args)
+
+    def test_allele_lengths(self):
+        for alleles, expected in (('A', '1'), ('ACG,A', '3,1'), ('<DEL>', '.'), ('AC,<INS>', '2,.')):
+            self.assertEqual(allele_lengths(alleles), expected)
 
     def test_missing_strand_or_contig(self):
         self.assertEqual(self.classify(strand='.'), (UNKNOWN, []))

@@ -58,6 +58,11 @@ def haplotype_state(source, strand, hg19, hg38, chrom, pos, flank, min_margin, m
     return state, distances
 
 
+def allele_lengths(alleles):
+    """Comma-separated lengths of REF or ALT; '.' for a symbolic allele."""
+    return ",".join("." if a.startswith("<") else str(len(a)) for a in alleles.split(","))
+
+
 def key(r):
     return r["id"], bare_contig(r["chrom"]), r["pos"]
 
@@ -93,7 +98,7 @@ def classify(job):
                     src, strand, hg19, fasta, chrom, pos,
                     job.params.flank, job.params.min_margin, job.params.max_divergence)
                 d_ref, d_alt = (distances[0], min(distances[1:])) if distances else (".", ".")
-                placements[sid].append((tool, r["chrom"], pos, r["ref"], r["alt"], strand,
+                placements[sid].append((tool, r["chrom"], pos, allele_lengths(r["ref"]), allele_lengths(r["alt"]), strand,
                                         d_ref, d_alt, ",".join(map(str, distances)) or ".", *state))
                 if tool in FLAGS:
                     flags[sid, tool].add(str(r["info"].get(FLAGS[tool], "none")))
@@ -111,7 +116,7 @@ def classify(job):
             value = ",".join(sorted(flags[sid, tool])) or "missing_record"
             crosscheck[tool, FLAGS[tool], value, label] += 1
     write_table(outputs.classifications, "source_id HG38_REF source_alt_index", labels)
-    columns = "source_id tool chrom pos ref alt lift_strand d_ref d_alt haplotype_edit_distances HG38_REF source_alt_index"
+    columns = "source_id tool chrom pos ref_len alt_len lift_strand d_ref d_alt haplotype_edit_distances HG38_REF source_alt_index"
     write_table(outputs.placements, columns, ((sid, *row) for sid in sorted(ids) for row in placements[sid]))
     write_table(outputs.disagreements, columns, disagreements)
     write_table(outputs.flags, "tool flag value HG38_REF source_ids", ((*k, n) for k, n in sorted(crosscheck.items())))

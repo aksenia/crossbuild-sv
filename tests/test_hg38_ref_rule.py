@@ -236,7 +236,12 @@ class HG38RefRuleTest(unittest.TestCase):
     def test_distances_for_every_raw_placement(self):
         self.assertEqual(len(self.placements), sum(len(c['tools']) for c in self.cases.values()))
         self.assertEqual({r['source_id'] for r in self.placements}, set(self.ids.values()))
+        lengths = {(self.ids[c], tool): (str(len(ref)), '.' if alt.startswith('<') else str(len(alt)))
+                   for c, case in self.cases.items() for tool, _, ref, alt, _ in case['tools'] if ',' not in alt}
         for row in self.placements:
+            expected = lengths.get((row['source_id'], row['tool']))
+            if expected:
+                self.assertEqual((row['ref_len'], row['alt_len']), expected)
             if row['haplotype_edit_distances'] == '.':
                 self.assertEqual((row['d_ref'], row['d_alt']), ('.', '.'))
             else:
