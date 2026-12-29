@@ -335,15 +335,21 @@ are 1-based hg38 positions. Inserted sequence excludes the VCF anchor.
 
 | Locus | INS length (bp) | Reference evidence |
 |---|---:|---|
-| chr1:13470159 | 524 | 11 bp from a block edge; adjacent reference gaps are 4 bp in both assemblies. This gap does not explain the insertion. |
+| chr1:13470159 | unknown (290 + N + 229) | 11 bp from a block edge; adjacent reference gaps are 4 bp in both assemblies. This gap does not explain the insertion. |
 | chr1:147489693 | 72 | The complete insertion exactly matches the 72-bp hg19 segment absent from hg38 between adjacent blocks. |
 | chr1:149920128 | 341 | The complete insertion exactly matches the 341-bp hg19 segment absent from hg38 between adjacent blocks. |
-| chr2:171976066 | 1,020 | Adjacent blocks enclose 8,427 bp present in hg19 and absent from hg38. The insertion has 201 edits to its best local match in that segment; this does not establish an identical allele. |
+| chr2:171976066 | unknown (451 + N + 564) | Adjacent blocks enclose 8,427 bp present in hg19 and absent from hg38. The left assembled end exactly matches the start of that segment and the right end exactly matches its end. |
 | chr2:241805110 | 142 | The complete insertion exactly matches the 142-bp hg19 segment absent from hg38 between adjacent blocks. |
 
-Three cases support a direct assembly-sequence explanation for the
-different call representation. The other two remain unresolved. This
-inspection does not change their matching or `diff_reason`.
+Two of the five are unknown-length insertions (`LEFT + NNNNN + RIGHT`), so
+their ALT length is not the insertion length and each assembled end is
+compared separately.
+
+In four of the five, the inserted sequence (for chr2:171976066, its two
+assembled ends) matches an hg19 segment that is absent from hg38. This
+explains why only the native call exists. chr1:13470159 remains
+unresolved. This inspection does not change their matching or
+`diff_reason`.
 
 Reverse-chain orientation differs from `LIFT_STRAND` in 22 per-tool link
 rows, representing 17 distinct source/placement combinations. The
@@ -380,6 +386,7 @@ POS–END.
 The two orientations describe different chain selections. Reverse-chain
 orientation does not alter the strand used by liftover or the
 source-haplotype classification.
+
 ## Open points
 
 - No hg38 centromere flag yet; `no_hg19_sequence` is the proxy.
