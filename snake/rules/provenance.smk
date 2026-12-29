@@ -31,6 +31,6 @@ rule provenance:
             transanno "$(transanno --version | cut -d' ' -f2)" \
             snakemake "$(snakemake --version)"
         python3 -c 'import importlib.metadata as m
-for p in ("CrossMap", "svdb", "pysam"): print(f"version\t{{p}}\t{{m.version(p)}}\t.")'
+for p in ("CrossMap", "svdb", "pysam", "edlib"): print(f"version\t{{p}}\t{{m.version(p)}}\t.")'
         ) > {output}
         """

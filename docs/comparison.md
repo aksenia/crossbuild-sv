@@ -45,6 +45,7 @@ through the UCSC chain. The first reason that applies wins:
 
 | `diff_reason` | meaning |
 |---|---|
+| `hg38_ref_matches_sample` | lifted-only, `set=refchanged`: `HG38_REF=swap` and the source GT is homozygous for the matching ALT, so both copies match hg38 REF and no native call is expected |
 | `near_same_type` | a PASS call of the same SVTYPE is there, but SVDB did not link it (offset, size, or for INS a different inserted sequence) |
 | `filtered_other_build` | a same-SVTYPE call is there, but not PASS |
 | `other_type_other_build` | only calls of another SVTYPE (often BND) |
@@ -80,6 +81,7 @@ One row per (tool, set, link). `.` = not applicable / missing.
 | `n_placements` | distinct CHROM/POS/END placements of this source ID across tools |
 | `tools_rejected` | `tool:reason` for tools that did not lift it; reason is the tool's own (CrossMap `Fail(...)`, bcftools/Picard FILTER, transanno `FAILED_REASON`) or `qc:<reason>` from `finalize_sv.py` |
 | `lift_CUPs`, `lift_DISCREPs` | hg38 region flags at the lifted placement |
+| `HG38_REF` | Shared classification from raw tool placements for REF-changed source IDs (`swap`, `third_allele`, or `undetermined`); `.` for other rows |
 | `exact` | 1 if same chrom and `d_pos == d_end == 0` |
 | `d_pos`, `d_end` | lifted − native POS / END (same chrom only) |
 | `d_svlen` | `lift_svlen − nat_svlen` |
@@ -163,6 +165,12 @@ with genomic context, `context=<label>` (assessed rows only).
 | `lifted_only_<reason>` | lifted-only IDs by `diff_reason` (first in table order if placements differ). Sums to `lifted_only_ids` |
 | `native_only_near_offset_<bin>`, `lifted_only_near_offset_<bin>` | `near_same_type` calls by `nearest_dist`, bins `0` to `101-1k` |
 
+For `set=refchanged`, `lifted_only_hg38_ref_matches_sample` counts unique
+lifted-only source IDs classified as `swap`, whose homozygous source GT
+uses the matching ALT index (`1/1` or `1|1` for ALT1, `2/2` for ALT2).
+Both copies then match hg38 REF. Heterozygous source calls keep their
+existing discordance reason.
+
 Large offsets: SVDB links only close, similar calls (DEL/DUP: 0.8 overlap;
 INS: within 25 bp, SVLEN ratio 0.9, similar sequence with the `sample`
 profile), so a shifted call is usually unmatched with `near_same_type`, not
@@ -210,3 +218,65 @@ python3 liftover/aggregate.py --output cohort.metrics.tsv runs/*/comparison/*.me
 - `median_abs_d_pos` / `median_abs_d_end` are the median of the per-sample
   medians.
 - A `sample_id` seen in two input files is an error (it would double count).
+
+
+## REF-changed outputs
+
+`classify_refchanged` determines whether hg38 carries a source ALT at
+each REF-changed locus. It builds REF and ALT haplotypes from the source
+hg19 alleles and their hg19 flanks, then compares them with a local hg38
+window at each raw tool placement using edlib HW alignment. The complete
+haplotype is aligned with free target ends.
+
+Negative-strand lifts reverse-complement the source haplotypes.
+`LIFT_STRAND` comes from the finalized record when available, otherwise
+from the tool’s chain. Sequence and event size come from the source
+call.
+
+The `refchanged` config section controls the comparison:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `flank` | 50 | hg19 bases on each side of the source allele |
+| `min_margin` | 5 | Minimum edit-distance difference between REF and the best ALT |
+| `max_divergence` | 0.2 | Maximum accepted distance relative to source event size, with a minimum allowance of 5 edits |
+
+The hg38 window extends by the longest source allele plus twice the
+flank on each side of the placement. Event size is calculated for each
+source ALT as the absolute REF/ALT length difference. Equal-length
+alleles use the number of mismatching bases, with a minimum of 1. The
+largest event size across source ALTs sets the divergence threshold.
+
+If both the REF and best-ALT edit distances exceed `max(5,
+max_divergence × event_size)`, the label is `third_allele`. Otherwise,
+an identical REF haplotype or a distance margin below `min_margin` gives
+`undetermined`. A closer ALT gives `swap`; a closer nonidentical REF
+gives `third_allele`.
+
+Symbolic or N-containing alleles, unavailable sequence, unknown strand
+and ambiguous ALT matches remain `undetermined`. Each source ID receives
+one shared label and matching ALT index. Conflicting placement labels or
+ALT indices give `undetermined` and are listed in the disagreement
+table.
+
+| File under `liftover/merged/` | Description |
+|---|---|
+| `<s>.HG38_REF.tsv` | Shared label and matching source ALT index |
+| `<s>.HG38_REF.placements.tsv` | Every raw tool placement, REF/ALT lengths, strand, REF/ALT edit distances, label and matching source ALT index |
+| `<s>.HG38_REF.disagreements.tsv` | The same columns, only for source IDs with conflicting placements |
+| `<s>.HG38_REF.flags.tsv` | Cross-check against bcftools `SWAP` and transanno `REF_CHANGED`, counted once per source ID and tool |
+| `<s>.HG38_REF.gt.tsv` | Label counts by source `0/1`, `1/1` and other genotypes |
+
+`ref_len` and `alt_len` are the lengths of the alleles as the tool wrote
+them (comma-separated if multiallelic, `.` if symbolic); the sequences
+are in the raw tool VCFs.
+
+`d_ref` is the REF haplotype edit distance; `d_alt` is the minimum ALT
+haplotype edit distance. `haplotype_edit_distances` lists distances in
+source REF, ALT1, ALT2 order; `.` means unassessed. Merged and per-tool
+REF-changed comparison records carry `INFO/HG38_REF`.
+
+For the overall expected-absence count, select
+`lifted_only_hg38_ref_matches_sample` with `tool=union`,
+`set=refchanged` and `stratum=all`. Subtract this count from
+`lifted_only_ids` to obtain the remaining lifted-only count.

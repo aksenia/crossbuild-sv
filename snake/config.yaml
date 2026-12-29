@@ -90,3 +90,9 @@ regions:
 # HPC:   apptainer build crossbuild-sv.sif docker-daemon://crossbuild-sv:latest
 # -----------------
 container_image: "docker://crossbuild-sv:latest"
+
+# Step 2 source-haplotype alignment at REF-changed loci.
+refchanged:
+  flank: 50
+  min_margin: 5
+  max_divergence: 0.2

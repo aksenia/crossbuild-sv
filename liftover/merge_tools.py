@@ -23,6 +23,7 @@ Also:
 Reads from stdin (sorted VCF), writes to stdout.
 """
 import argparse
+import csv
 import sys
 
 TOOL_ORDER = ('crossmap', 'bcftools', 'picard', 'transanno')
@@ -36,6 +37,8 @@ _PICARD_HEADERS = [
     '##INFO=<ID=PICARD_ATTEMPTED_LOCUS,Number=1,Type=String,Description="hg38 locus Picard attempted before failing (MismatchedRefAllele only)">',
     '##INFO=<ID=PICARD_ATTEMPTED_ALLELES,Number=1,Type=String,Description="hg38 alleles Picard attempted before failing (MismatchedRefAllele only)">',
 ]
+
+_HG38_REF_HEADER = '##INFO=<ID=HG38_REF,Number=1,Type=String,Description="Shared hg38 allele state: swap, third_allele or undetermined">'
 
 _REFCHANGED_HEADER = '##INFO=<ID=REFCHANGED_BY,Number=.,Type=String,Description="Tools that flagged this source variant as REF-changed between builds (multiallelic, SWAP or REF_CHANGED)">'
 
@@ -103,6 +106,12 @@ def load_refchanged(path):
     return flagged
 
 
+def read_hg38_ref(path):
+    with open(path, newline='') as handle:
+        return {r['source_id']: (r['HG38_REF'], r['source_alt_index'])
+                for r in csv.DictReader(handle, delimiter='\t')}
+
+
 def flush_group(records, picard_rejected, refchanged, rc_out):
     """Write one merged record for records sharing CHROM/POS/END/ID."""
     infos = [parse_info(p[7]) for p in records]
@@ -147,7 +156,10 @@ def main():
                         help="'ID<TAB>tool' lines for source variants flagged REF-changed")
     parser.add_argument('--refchanged-out', metavar='VCF',
                         help='plain VCF receiving records of --refchanged-ids')
+    parser.add_argument("--hg38-ref", help="shared Step 2 labels; annotate only unless merging sets")
     args = parser.parse_args()
+    labels = read_hg38_ref(args.hg38_ref) if args.hg38_ref else {}
+    annotation_only = args.hg38_ref and not args.refchanged_out
     if bool(args.refchanged_ids) != bool(args.refchanged_out):
         parser.error('--refchanged-ids and --refchanged-out go together')
 
@@ -163,6 +175,8 @@ def main():
     for raw_line in sys.stdin:
         line = raw_line.rstrip('\n')
         if line.startswith('#'):
+            if args.hg38_ref and line.startswith('#CHROM'):
+                (rc_out or sys.stdout).write(_HG38_REF_HEADER + '\n')
             if not picard_headers_injected and line.startswith('#CHROM'):
                 for h in _PICARD_HEADERS:
                     sys.stdout.write(h + '\n')
@@ -177,6 +191,13 @@ def main():
             continue
 
         parts = line.split('\t')
+        if parts[2] in labels:
+            info = parse_info('' if parts[7] == '.' else parts[7])
+            info['HG38_REF'] = labels[parts[2]][0]
+            parts[7] = format_info(info)
+        if annotation_only:
+            sys.stdout.write('\t'.join(parts) + '\n')
+            continue
         pos = (parts[0], parts[1])
         if pos != prev_pos and bucket:
             flush_position(bucket, *state)

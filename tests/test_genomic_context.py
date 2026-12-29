@@ -152,7 +152,7 @@ class GenomicContextTest(unittest.TestCase):
                 "--rejected", *(f"{t}={f(t + '.rejected.vcf')}" for t in TOOLS),
                 "--qc-rejected", *(f"{t}={f(t + '.qc_rejected.vcf')}" for t in TOOLS),
                 "--lifted-annotated", f("lifted.merged.vcf"), f("lifted.refchanged.vcf"),
-                "--refchanged-ids", f("refchanged_ids.tsv"),
+                "--refchanged-ids", f("refchanged_ids.tsv"), "--hg38-ref", f("HG38_REF.tsv"),
                 "--svdb", *(f"{t}:{s}={f(f'svdb.{t}.{s}.vcf')}" for t in TOOLS for s in cn.SETS),
                 "--raw-source", f("source.vcf"), "--raw-native", f("native.vcf"),
                 "--chain", str(chain), "--links", str(links), "--metrics", str(metrics),

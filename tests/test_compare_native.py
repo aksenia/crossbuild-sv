@@ -32,7 +32,7 @@ def write_chain(path):
                      f"{r['chrom']} 300000000 + {t} {t + 2000} {i}\n2000\n\n")
 
 
-def run_compare(out_dir, sample='S'):
+def run_compare(out_dir, sample='S', source=None, hg38_ref=None):
     """Run compare_native.py on the fixture; return (links, metrics) paths."""
     f = lambda name: os.path.join(DATA, name)
     chain = os.path.join(out_dir, 'fixture.chain')
@@ -41,12 +41,12 @@ def run_compare(out_dir, sample='S'):
     subprocess.run([
         sys.executable, os.path.join(ROOT, 'liftover', 'compare_native.py'),
         '--sample', sample, '--tools', ','.join(TOOLS),
-        '--source', f('source.vcf'), '--native', f('native.vcf'),
+        '--source', source or f('source.vcf'), '--native', f('native.vcf'),
         '--tool-vcf', *(f'{t}={f(t + ".vcf")}' for t in TOOLS),
         '--rejected', *(f'{t}={f(t + ".rejected.vcf")}' for t in TOOLS),
         '--qc-rejected', *(f'{t}={f(t + ".qc_rejected.vcf")}' for t in TOOLS),
         '--lifted-annotated', f('lifted.merged.vcf'), f('lifted.refchanged.vcf'),
-        '--refchanged-ids', f('refchanged_ids.tsv'),
+        '--refchanged-ids', f('refchanged_ids.tsv'), '--hg38-ref', hg38_ref or f('HG38_REF.tsv'),
         '--svdb', *(f'{t}:{s}={f(f"svdb.{t}.{s}.vcf")}' for t in TOOLS for s in cn.SETS),
         '--raw-source', f('source.vcf'), '--raw-native', f('native.vcf'), '--chain', chain,
         '--links', links, '--metrics', metrics], check=True, capture_output=True)
@@ -102,6 +102,38 @@ class CompareNativeTest(unittest.TestCase):
         self.assertEqual(self.rows('bcftools', 'refchanged', match_class='native_only'), [])
         self.assertEqual({r['lift_strand'] for r in self.rows('union', source_id='14_20744596_DEL_20744654')}, {'-'})
         self.assertEqual(self.rows('bcftools', match_class='native_only')[0]['lift_strand'], '.')
+
+    def test_expected_absence(self):
+        for tool in ('bcftools', 'union'):
+            rows = self.rows(tool, 'refchanged', source_id='14_22629738_INS_22629738')
+            self.assertEqual({(r['HG38_REF'], r['diff_reason']) for r in rows}, {('swap', cn.HG38_REF_MATCH_REASON)})
+            self.assertEqual(self.metrics[tool, 'refchanged', 'all', 'lifted_only_hg38_ref_matches_sample'], '1')
+
+    def test_expected_absence_uses_matching_alt_and_source_gt(self):
+        sid = '14_22629738_INS_22629738'
+        with tempfile.TemporaryDirectory() as d:
+            source = os.path.join(d, 'source.vcf')
+            labels = os.path.join(d, 'labels.tsv')
+            with open(labels, 'w') as out:
+                out.write(f'source_id\tHG38_REF\tsource_alt_index\n{sid}\tswap\t2\n')
+            with open(os.path.join(DATA, 'source.vcf')) as fh:
+                original = fh.read()
+            for gt, expected in (('2|2', True), ('1/1', False), ('0/2', False)):
+                lines = []
+                for line in original.splitlines():
+                    parts = line.split('\t')
+                    if not line.startswith('#') and parts[2] == sid:
+                        parts[4] += ',G'
+                        parts[9] = gt + ':' + parts[9].split(':', 1)[1]
+                    lines.append('\t'.join(parts))
+                with open(source, 'w') as out:
+                    out.write('\n'.join(lines) + '\n')
+                links, _ = run_compare(d, source=source, hg38_ref=labels)
+                with gzip.open(links, 'rt') as fh:
+                    rows = [r for r in csv.DictReader(fh, delimiter='\t')
+                            if r['source_id'] == sid and r['match_class'] == 'lifted_only']
+                self.assertTrue(rows)
+                self.assertEqual({r['diff_reason'] == cn.HG38_REF_MATCH_REASON for r in rows}, {expected}, gt)
 
     def test_union(self):
         # DUP: Picard has it native_only, bcftools matched -> union matched only
@@ -163,6 +195,7 @@ class CompareNativeTest(unittest.TestCase):
         self.assertNotIn(('bcftools', 'refchanged', 'all', 'recall'), m)
         self.assertNotIn(('bcftools', 'refchanged', 'all', 'native_only_none'), m)
         self.assertNotIn(('bcftools', 'main', 'strand=+', 'recall'), m)
+        self.assertNotIn(('bcftools', 'main', 'all', 'lifted_only_hg38_ref_matches_sample'), m)
 
 
 if __name__ == '__main__':

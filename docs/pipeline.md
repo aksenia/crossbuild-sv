@@ -165,6 +165,7 @@ about 2–3 minutes on 8 cores.
 | `liftover/<tool>/<s>.log` | Tool run log (stdout and stderr) |
 | `provenance.tsv` | sha256 of inputs, references, region BEDs and config; tool versions |
 | `liftover/merged/<s>.refchanged_ids.tsv` | `ID<TAB>tool` for every REF-changed flag |
+| `liftover/merged/<s>.HG38_REF.tsv` | Shared Step 2 label from raw tool placements; companion disagreement, flag and GT tables are described in [comparison.md](comparison.md) |
 | `annotated/source/<s>.hg19.annotated.vcf.gz` | Source VCF with region flags |
 | `annotated/merged/<s>.merged.hg38.annotated.vcf.gz` | Merged main set with region flags |
 | `annotated/merged/<s>.refchanged.hg38.annotated.vcf.gz` | Merged REF-changed set with region flags |
@@ -183,4 +184,5 @@ about 2–3 minutes on 8 cores.
 | `PICARD_REJECT_REASON` (+ `PICARD_ATTEMPTED_*`) | Why Picard rejected this source variant |
 | `MULTIMAP`, `REF_CHANGED` | Carried from transanno |
 | `REFCHANGED_BY` | refchanged set: tools that flagged the ID |
+| `HG38_REF` | Shared `swap`, `third_allele` or `undetermined` label; also attached to each per-tool REF-changed comparison record |
 | `CUPs` / `DISCREPs` | hg38 region overlap flags (`CENTEL`, `SEGDUP` are on the hg19 source only) |
