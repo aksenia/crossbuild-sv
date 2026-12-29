@@ -23,7 +23,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # is SVDB's insertion sequence comparison, so it can change INS matching.
 RUN python -m pip install --no-cache-dir --upgrade pip "setuptools==80.10.2" wheel Cython==3.3.2 numpy==2.4.6 \
     && python -m pip install --no-cache-dir --no-build-isolation \
-        CrossMap==0.7.3 edlib==1.3.9.post1 pysam rapidfuzz==3.14.7 snakemake==8.30.0 svdb==2.12.0 truvari==5.3.0
+        CrossMap==0.7.3 edlib==1.3.9.post1 pysam==0.24.1 rapidfuzz==3.14.7 snakemake==8.30.0 svdb==2.12.0 truvari==5.3.0
 
 # bcftools with the freeseek liftover plugin
 RUN wget -q "https://github.com/samtools/bcftools/releases/download/${BCFTOOLS_VERSION}/bcftools-${BCFTOOLS_VERSION}.tar.bz2" \
