@@ -229,6 +229,30 @@ Of the 171 whole-genome REF-changed source IDs, 83 are `swap`, 41 are
 labels at different coordinates or strands and remain `undetermined`.
 They are listed in `HG002.HG38_REF.disagreements.tsv`.
 
+The 47 undetermined IDs by reason:
+
+| Reason | IDs |
+|---|---:|
+| REF and ALT distances differ by less than `min_margin` | 24 |
+| N in the source ALT (unknown-length INS) | 9 |
+| Placements disagree | 6 |
+| `d_ref` is 0 | 5 |
+| Not assessed (non-ACGT bases in the source REF, flanks or hg38 window) | 3 |
+
+Labels in repeats depend on the flank length. With 200 bp instead of 50 bp
+flanks, 11 undetermined IDs become `swap` and 14 swaps become
+`third_allele` (160 IDs compared; 11 with alleles over 20 kb left out).
+Distances below are `d_ref`/`d_alt`:
+
+| Source ID | 50 bp | 200 bp |
+|---|---|---|
+| `X_114744009_INS_114744009` | 1/0, `undetermined` | 52/0, `swap` |
+| `10_49213835_DEL_49215004` | 11/5, `swap` | 13/31, `third_allele` |
+
+A longer flank is not better throughout: differences between the builds in
+the flanks add to both distances and can push them over the threshold. The
+default stays at 50 bp.
+
 The expected-absence reason applies to lifted-only swaps whose
 homozygous source GT uses the matching ALT index. The counts below use
 `set=refchanged`, `stratum=all`.
@@ -247,6 +271,7 @@ expected absences are reported separately. Of the 56 homozygous swaps,
 one has a native link and is not counted as an expected absence. On the
 dev set, 10 of 18 union lifted-only IDs are expected absences, leaving
 8.
+
 ## Open points
 
 - No hg38 centromere flag yet; `no_hg19_sequence` is the proxy.

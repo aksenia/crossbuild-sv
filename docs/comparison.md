@@ -45,6 +45,7 @@ through the UCSC chain. The first reason that applies wins:
 
 | `diff_reason` | meaning |
 |---|---|
+| `hg38_ref_matches_sample` | lifted-only, `set=refchanged`: `HG38_REF=swap` and the source GT is homozygous for the matching ALT, so both copies match hg38 REF and no native call is expected |
 | `near_same_type` | a PASS call of the same SVTYPE is there, but SVDB did not link it (offset, size, or for INS a different inserted sequence) |
 | `filtered_other_build` | a same-SVTYPE call is there, but not PASS |
 | `other_type_other_build` | only calls of another SVTYPE (often BND) |
@@ -261,10 +262,14 @@ table.
 | File under `liftover/merged/` | Description |
 |---|---|
 | `<s>.HG38_REF.tsv` | Shared label and matching source ALT index |
-| `<s>.HG38_REF.placements.tsv` | Every raw tool placement, strand, REF/ALT edit distances, label and matching source ALT index |
-| `<s>.HG38_REF.disagreements.tsv` | Conflicting placements, strand, labels, ALT indices and haplotype edit distances |
+| `<s>.HG38_REF.placements.tsv` | Every raw tool placement, REF/ALT lengths, strand, REF/ALT edit distances, label and matching source ALT index |
+| `<s>.HG38_REF.disagreements.tsv` | The same columns, only for source IDs with conflicting placements |
 | `<s>.HG38_REF.flags.tsv` | Cross-check against bcftools `SWAP` and transanno `REF_CHANGED`, counted once per source ID and tool |
 | `<s>.HG38_REF.gt.tsv` | Label counts by source `0/1`, `1/1` and other genotypes |
+
+`ref_len` and `alt_len` are the lengths of the alleles as the tool wrote
+them (comma-separated if multiallelic, `.` if symbolic); the sequences
+are in the raw tool VCFs.
 
 `d_ref` is the REF haplotype edit distance; `d_alt` is the minimum ALT
 haplotype edit distance. `haplotype_edit_distances` lists distances in
